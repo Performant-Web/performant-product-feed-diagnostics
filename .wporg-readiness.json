@@ -5,5 +5,5 @@
 		"ctx feed",
 		"product feed pro for woocommerce by adtribes"
 	],
-	"allowedHosts": []
+	"allowedHosts": ["support.google.com"]
 }
