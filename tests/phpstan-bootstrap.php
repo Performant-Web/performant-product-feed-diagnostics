@@ -26,6 +26,26 @@ class WC_Product {
 	public function get_global_unique_id( $context = 'view' ): string {
 		return $context;
 	}
+	/** @param string $context The context. */
+	public function get_name( $context = 'view' ): string {
+		return $context;
+	}
+	/** @param string $context The context. */
+	public function get_description( $context = 'view' ): string {
+		return $context;
+	}
+	/** @param string $context The context. */
+	public function get_short_description( $context = 'view' ): string {
+		return $context;
+	}
+	/** @param string $context The context. */
+	public function get_regular_price( $context = 'view' ): string {
+		return $context;
+	}
+	/** @param string $context The context. */
+	public function get_image_id( $context = 'view' ): int {
+		return (int) $context;
+	}
 	/**
 	 * @param string $key     The key.
 	 * @param bool   $single  Single.

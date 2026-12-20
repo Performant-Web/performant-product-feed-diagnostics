@@ -13,6 +13,12 @@ Checks every WooCommerce product against Google's product data rules and shows e
 
 Performant Product Feed Diagnostics is in development and not yet released.
 
+== Frequently Asked Questions ==
+
+= For developers: can I change the values that are checked? =
+
+Yes. The filter `perffeed_item_values( array $values, WC_Product $item )` receives the values read for one product or variation (`title`, `description`, `image`, `price`, `brand`, `gtin`, only those read for that kind of item). Return the array with your changes. Keys that were not read for that item, such as `brand` when the brand source is off, are ignored if you add them, and what you return is cleaned the same way as stored values.
+
 == Changelog ==
 
 = 0.1.0 =
