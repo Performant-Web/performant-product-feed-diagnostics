@@ -1,0 +1,13 @@
+{
+	"_note": "The repo's About box, kept in code (factory#317): the description is the plugin's one-liner, identical in README.md, readme.txt and the website's plugin page (website#111). Applied to the repo settings by hand until the repo-meta workflow exists.",
+	"description": "Checks every WooCommerce product against Google's product data rules and shows each problem on the product, with the fix. No account, no connection.",
+	"homepage": "https://performantweb.com/plugins/product-feed-diagnostics",
+	"topics": [
+		"wordpress",
+		"wordpress-plugin",
+		"product-feed",
+		"google-shopping",
+		"merchant-center",
+		"gtin"
+	]
+}
