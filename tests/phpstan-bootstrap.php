@@ -15,6 +15,10 @@ class WC_Product {
 	public function get_id(): int {
 		return 0;
 	}
+	/** @param string $context The context. */
+	public function get_status( $context = 'view' ): string {
+		return $context;
+	}
 	public function get_parent_id(): int {
 		return 0;
 	}
@@ -55,6 +59,15 @@ class WC_Product {
 	public function get_meta( $key = '', $single = true, $context = 'view' ) {
 		return array( $key, $single, $context );
 	}
+}
+
+class WC_Product_Variable extends WC_Product {
+}
+
+class WC_Product_Variation extends WC_Product {
+}
+
+class WC_Product_Grouped extends WC_Product {
 }
 
 /**
