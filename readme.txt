@@ -13,11 +13,23 @@ Checks every WooCommerce product against Google's product data rules and shows e
 
 Performant Product Feed Diagnostics is in development and not yet released.
 
+== External services ==
+
+Performant Product Feed Diagnostics connects to no outside service. Its code makes no HTTP request to Google, to its authors or to anyone else, and it sends nothing anywhere.
+
+A check run is queued on WooCommerce's Action Scheduler or on WordPress's WP-Cron. Those systems start their work with their own request to this same site, as they do for every plugin. That request is WordPress's or WooCommerce's and carries nothing from this plugin.
+
+The plugin links to Google's help pages and to Google Merchant Center. These are ordinary links. They open only when you click them, and the plugin loads nothing from them.
+
 == Frequently Asked Questions ==
 
 = For developers: can I change the values that are checked? =
 
 Yes. The filter `perffeed_item_values( array $values, WC_Product $item )` receives the values read for one product or variation (`title`, `description`, `image`, `price`, `brand`, `gtin`, only those read for that kind of item). Return the array with your changes. Keys that were not read for that item, such as `brand` when the brand source is off, are ignored if you add them, and what you return is cleaned the same way as stored values.
+
+= Why do some problems link to Google's help pages? =
+
+Each rule links to the Google help page that describes it, so you can read Google's own wording. The links open only when you click them. The plugin makes no request to Google; see External services.
 
 == Changelog ==
 
