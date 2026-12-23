@@ -131,6 +131,39 @@ class ItemsTest extends WP_UnitTestCase {
 		$this->assertSame( 3, $this->rows( Lifecycle::problems_table() ) );
 	}
 
+	public function test_delete_rows_takes_two_queries_for_products_and_items() {
+		Items::write( 5, 5, 'simple', $this->problems( array( 'error' ) ), '2026-01-01 00:00:00' );
+		Items::write( 61, 6, 'variation', $this->problems( array( 'error', 'warning' ) ), '2026-01-01 00:00:00' );
+		Items::write( 62, 6, 'variation', $this->problems( array( 'error' ) ), '2026-01-01 00:00:00' );
+		Items::write( 7, 7, 'simple', $this->problems( array( 'error' ) ), '2026-01-01 00:00:00' );
+		$this->track();
+		$this->assertTrue( Items::delete_rows( array( 5 ), array( 61 ) ) );
+		$this->assertCount( 2, $this->queries );
+		global $wpdb;
+		$this->assertSame( array( '7', '62' ), $wpdb->get_col( 'SELECT item_id FROM ' . Lifecycle::items_table() . ' ORDER BY item_id' ) ); // phpcs:ignore WordPress.DB
+		$this->assertSame( 2, $this->rows( Lifecycle::problems_table() ) );
+	}
+
+	public function test_delete_rows_with_only_products_omits_the_item_condition() {
+		Items::write( 5, 5, 'simple', array(), '2026-01-01 00:00:00' );
+		Items::write( 61, 5, 'variation', array(), '2026-01-01 00:00:00' );
+		$this->track();
+		$this->assertTrue( Items::delete_rows( array( 5 ), array() ) );
+		$this->assertCount( 2, $this->queries );
+		$this->assertSame( 0, $this->rows( Lifecycle::items_table() ) );
+	}
+
+	public function test_delete_rows_does_nothing_without_ids_or_tables() {
+		Items::write( 5, 5, 'simple', array(), '2026-01-01 00:00:00' );
+		$this->track();
+		$this->assertTrue( Items::delete_rows( array(), array() ) );
+		$this->assertCount( 0, $this->queries );
+		delete_option( 'perffeed_db_version' );
+		$this->track();
+		$this->assertTrue( Items::delete_rows( array( 5 ), array() ) );
+		$this->assertCount( 0, $this->queries );
+	}
+
 	public function test_delete_variations_except_keeps_own_row_and_kept_variation() {
 		Items::write( 7, 7, 'variable', array(), '2026-01-01 00:00:00' );
 		Items::write( 71, 7, 'variation', $this->problems( array( 'error' ) ), '2026-01-01 00:00:00' );

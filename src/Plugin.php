@@ -33,6 +33,11 @@ final class Plugin {
 
 		Lifecycle::register();
 
+		// Only wp-admin and WP-CLI change products in a way that leaves rows behind (SPEC §9, F1).
+		if ( Recheck::applies() ) {
+			Recheck::register();
+		}
+
 		Jobs::register(
 			'check',
 			array(
