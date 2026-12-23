@@ -7,6 +7,9 @@
 
 namespace Performant\ProductFeedDiagnostics;
 
+use Performant\ProductFeedDiagnostics\Core\Jobs;
+use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
+
 /**
  * Wires the components together on plugins_loaded. Components are added as they're built (SPEC §9, ROADMAP).
  */
@@ -29,6 +32,16 @@ final class Plugin {
 		self::$booted = true;
 
 		Lifecycle::register();
+
+		Jobs::register(
+			'check',
+			array(
+				'products' => 50,
+				'items'    => 200,
+				'seconds'  => 20,
+			)
+		);
+		add_action( CheckJob::HOOK, array( CheckJob::class, 'batch' ) );
 
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
 		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
