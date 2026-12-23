@@ -355,6 +355,37 @@ final class Items {
 	}
 
 	/**
+	 * A product's items with their problems and, for variations, the variation's attribute summary (one query).
+	 * One row for each problem, or one row with a null rule for an item with none; own item first.
+	 *
+	 * @param int $product_id Product ID.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function box( int $product_id ): array {
+		if ( ! self::ready() ) {
+			return array();
+		}
+		global $wpdb;
+		$sql  = 'SELECT i.item_id, i.kind, i.checked, p.rule, p.level, p.detail, v.post_excerpt AS excerpt FROM ' . Lifecycle::items_table() . ' i LEFT JOIN ' . Lifecycle::problems_table() . " p ON p.item_id = i.item_id LEFT JOIN {$wpdb->posts} v ON i.kind = 'variation' AND v.ID = i.item_id WHERE i.product_id = %d ORDER BY i.item_id, p.id";
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $product_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our tables.
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * How many enabled variations of a product have no item row (one query).
+	 *
+	 * @param int $product_id Product ID.
+	 */
+	public static function unchecked_variations( int $product_id ): int {
+		if ( ! self::ready() ) {
+			return 0;
+		}
+		global $wpdb;
+		$sql = "SELECT COUNT(*) FROM {$wpdb->posts} v LEFT JOIN " . Lifecycle::items_table() . " i ON i.item_id = v.ID WHERE v.post_type = 'product_variation' AND v.post_status = 'publish' AND v.post_parent = %d AND i.item_id IS NULL";
+		return (int) $wpdb->get_var( $wpdb->prepare( $sql, $product_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table and core's.
+	}
+
+	/**
 	 * Turn k/n rows into k => n.
 	 *
 	 * @param array<int, array<string, string>>|null $rows Query rows.
