@@ -7,11 +7,15 @@
 
 namespace Performant\ProductFeedDiagnostics;
 
+use Performant\ProductFeedDiagnostics\Core\Events;
+use Performant\ProductFeedDiagnostics\Core\Routes;
+use Performant\ProductFeedDiagnostics\Jobs\Run;
 use WC_Product;
+use WP_Error;
 
 /**
  * Reads the settings, validates a source, reads a product's brand and GTIN, says when a source is unavailable.
- * Saving the settings is the REST controller's job.
+ * Saves them too, for POST /settings.
  */
 final class Sources {
 
@@ -54,6 +58,62 @@ final class Sources {
 			$settings['sources_changed'] = $stored['sources_changed'];
 		}
 		return $settings;
+	}
+
+	/**
+	 * Save any subset of the settings (SPEC §8 F3). Nothing is stored unless every given source is valid and,
+	 * for the three controls, no check is running.
+	 *
+	 * @param array<string, mixed> $changes brand_source, gtin_source, warn_missing_gtin, keep_data; others are ignored.
+	 * @return array<string, mixed>|WP_Error The stored settings.
+	 */
+	public static function save( array $changes ) {
+		$changes = array_intersect_key( $changes, array_flip( array( 'brand_source', 'gtin_source', 'warn_missing_gtin', 'keep_data' ) ) );
+		foreach ( array( 'brand', 'gtin' ) as $group ) {
+			$value = $changes[ $group . '_source' ] ?? null;
+			if ( isset( $changes[ $group . '_source' ] ) && ( ! is_string( $value ) || ! self::validate( $group, $value ) ) ) {
+				/* translators: %s: the source the owner chose. */
+				return Routes::error( 'perffeed_invalid_source', sprintf( __( 'This source can\'t be used: %s', 'performant-product-feed-diagnostics' ), is_scalar( $value ) ? (string) $value : '' ), 400 );
+			}
+		}
+		$current = self::settings();
+		$changed = array_diff_assoc( $changes, $current );
+		$sources = array_intersect_key( $changed, array_flip( array( 'brand_source', 'gtin_source', 'warn_missing_gtin' ) ) );
+		if ( $sources && null !== Run::read() ) {
+			return Routes::error( 'perffeed_busy', __( 'The sources can\'t be changed while a check runs.', 'performant-product-feed-diagnostics' ), 409 );
+		}
+		if ( ! $changed ) {
+			return $current;
+		}
+		$settings = array_merge( $current, $changed );
+		if ( $sources ) {
+			$settings['sources_changed'] = gmdate( 'Y-m-d H:i:s' );
+		}
+		update_option( self::OPTION, wp_json_encode( $settings ), false );
+		Events::record(
+			'settings',
+			'saved',
+			0,
+			array(
+				'brand_source'      => self::kind( $settings['brand_source'] ),
+				'gtin_source'       => self::kind( $settings['gtin_source'] ),
+				'warn_missing_gtin' => $settings['warn_missing_gtin'] ? 'yes' : 'no',
+				'keep_data'         => $settings['keep_data'] ? 'yes' : 'no',
+			)
+		);
+		return self::settings();
+	}
+
+	/**
+	 * What kind of source a string is, without its key or attribute name.
+	 *
+	 * @param string $source The source string.
+	 */
+	private static function kind( string $source ): string {
+		if ( 0 === strpos( $source, 'attribute:' ) ) {
+			return 'attribute';
+		}
+		return 0 === strpos( $source, 'meta:' ) ? 'meta' : $source;
 	}
 
 	/**
