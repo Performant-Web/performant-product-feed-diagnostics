@@ -1,0 +1,147 @@
+<?php
+/**
+ * The screen: WooCommerce → Product Feed Diagnostics (SPEC §8 F5, §9).
+ *
+ * @package Performant\ProductFeedDiagnostics
+ */
+
+namespace Performant\ProductFeedDiagnostics\Admin;
+
+use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
+use Performant\ProductFeedDiagnostics\Jobs\Run;
+use Performant\ProductFeedDiagnostics\Lifecycle;
+use Performant\ProductFeedDiagnostics\Plugin;
+use Performant\ProductFeedDiagnostics\Status;
+
+/**
+ * The shell: the menu entry, the status header, the note, Check now with progress, and Cancel.
+ */
+final class Screen {
+
+	const SLUG = 'perffeed';
+
+	/**
+	 * The page's hook suffix, or '' before the menu is added.
+	 *
+	 * @var string
+	 */
+	private static string $hook = '';
+
+	/**
+	 * Hook the screen up (wp-admin only).
+	 */
+	public static function register(): void {
+		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
+		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
+	}
+
+	/**
+	 * Add the one submenu page.
+	 */
+	public static function add_menu(): void {
+		$hook = add_submenu_page(
+			'woocommerce',
+			__( 'Product Feed Diagnostics', 'performant-product-feed-diagnostics' ),
+			__( 'Product Feed Diagnostics', 'performant-product-feed-diagnostics' ),
+			Plugin::capability(),
+			self::SLUG,
+			array( self::class, 'render' )
+		);
+		if ( is_string( $hook ) && '' !== $hook ) {
+			self::$hook = $hook;
+			add_action( 'load-' . $hook, array( self::class, 'load' ) );
+		}
+	}
+
+	/**
+	 * On load: tables (§11), then the dead-run test (F1 step 8).
+	 */
+	public static function load(): void {
+		Lifecycle::ensure();
+		CheckJob::revive();
+	}
+
+	/**
+	 * Load the script on our screen only.
+	 *
+	 * @param string $hook_suffix The current admin page.
+	 */
+	public static function enqueue( $hook_suffix ): void {
+		if ( '' === self::$hook || self::$hook !== $hook_suffix ) {
+			return;
+		}
+		wp_enqueue_script(
+			'perffeed-screen',
+			plugins_url( 'assets/js/screen.js', PERFFEED_FILE ),
+			array( 'wp-api-fetch' ),
+			PERFFEED_VERSION,
+			true
+		);
+	}
+
+	/**
+	 * Render the page.
+	 */
+	public static function render(): void {
+		$header  = Status::header();
+		$classes = array(
+			'red'   => 'notice-error',
+			'amber' => 'notice-warning',
+			'green' => 'notice-success',
+			'grey'  => 'notice-info',
+		);
+		$class   = $classes[ $header['colour'] ] ?? 'notice-info';
+
+		echo '<div class="wrap perffeed-screen" data-perffeed-screen="1">';
+		echo '<h1>' . esc_html__( 'Product Feed Diagnostics', 'performant-product-feed-diagnostics' ) . '</h1>';
+		echo '<div id="perffeed-header" class="notice inline ' . esc_attr( $class ) . '" data-line="' . esc_attr( $header['line'] ) . '"><p class="perffeed-header-text">' . esc_html( $header['text'] ) . '</p>';
+		if ( '' !== $header['fix'] ) {
+			echo '<p class="perffeed-header-fix">' . esc_html( $header['fix'] ) . '</p>';
+		}
+		echo '</div>';
+
+		if ( 'cleaned' !== $header['line'] ) {
+			$note = Status::note();
+			if ( '' !== $note ) {
+				echo '<p class="perffeed-note">' . esc_html( $note ) . '</p>';
+			}
+			self::controls();
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * The progress line and the buttons; one of Check now and Cancel is hidden.
+	 */
+	private static function controls(): void {
+		$run     = Run::read();
+		$running = null !== $run;
+		$total   = (int) ( $run['total'] ?? 0 );
+		$done    = min( (int) ( $run['done'] ?? 0 ), $total );
+		$hidden  = ' hidden';
+
+		/* translators: 1: products done, 2: products in total. */
+		$line = _n( '%1$d of %2$d product checked', '%1$d of %2$d products checked', $total, 'performant-product-feed-diagnostics' );
+		printf(
+			'<p id="perffeed-progress" role="status" data-one="%1$s" data-many="%2$s"%3$s>%4$s</p>',
+			/* translators: 1: products done, 2: products in total. */
+			esc_attr__( '%1$d of %2$d product checked', 'performant-product-feed-diagnostics' ),
+			/* translators: 1: products done, 2: products in total. */
+			esc_attr__( '%1$d of %2$d products checked', 'performant-product-feed-diagnostics' ),
+			$running ? '' : esc_attr( $hidden ),
+			$running ? esc_html( sprintf( $line, $done, $total ) ) : ''
+		);
+		echo '<p>';
+		printf(
+			'<button type="button" id="perffeed-check" class="button button-primary"%1$s>%2$s</button> ',
+			$running ? esc_attr( $hidden ) : '',
+			esc_html__( 'Check now', 'performant-product-feed-diagnostics' )
+		);
+		printf(
+			'<button type="button" id="perffeed-cancel" class="button"%1$s>%2$s</button>',
+			$running ? '' : esc_attr( $hidden ),
+			esc_html__( 'Cancel', 'performant-product-feed-diagnostics' )
+		);
+		echo '</p>';
+	}
+}

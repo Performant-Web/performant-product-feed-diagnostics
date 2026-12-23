@@ -1,0 +1,27 @@
+import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+
+// The screen's main flow (SPEC §8 F5, F1): empty state, Check now, progress, the green line.
+test( 'Check now runs a check and shows the green line', async ( { admin, page, requestUtils } ) => {
+	for ( const name of [ 'Screen A', 'Screen B', 'Screen C' ] ) {
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wc/v3/products',
+			data: { name, type: 'simple', regular_price: '10', status: 'publish' },
+		} );
+	}
+	const errors: string[] = [];
+	page.on( 'console', ( message ) => message.type() === 'error' && ! message.text().includes( 'net::ERR' ) && errors.push( message.text() ) );
+
+	await admin.visitAdminPage( 'admin.php', 'page=perffeed' );
+	await expect( page.getByRole( 'heading', { name: 'Product Feed Diagnostics' } ) ).toBeVisible();
+	await page.getByRole( 'button', { name: 'Check now' } ).click();
+	await expect( page.locator( '#perffeed-progress' ) ).toBeVisible();
+
+	// Drive the run the way WP-Cron would, while the page polls.
+	await expect( async () => {
+		await page.request.get( '/wp-cron.php?doing_wp_cron' );
+		await expect( page.locator( '#perffeed-header.notice-success' ) ).toBeVisible( { timeout: 4000 } );
+	} ).toPass( { timeout: 60000 } );
+	await expect( page.locator( '#perffeed-header' ) ).toContainText( /Last check .*: \d+ products checked\./ );
+	expect( errors ).toEqual( [] );
+} );
