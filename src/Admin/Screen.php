@@ -106,8 +106,29 @@ final class Screen {
 				echo '<p class="perffeed-note">' . esc_html( $note ) . '</p>';
 			}
 			self::controls();
+			self::tabs();
 		}
 		echo '</div>';
+	}
+
+	/**
+	 * The tab bar and the active tab. An unknown tab is the Problems tab.
+	 */
+	private static function tabs(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only arguments of a list.
+		$request = (array) wp_unslash( $_GET );
+		$url     = add_query_arg(
+			array(
+				'page' => self::SLUG,
+				'tab'  => 'problems',
+			),
+			admin_url( 'admin.php' )
+		);
+		echo '<nav class="nav-tab-wrapper"><a class="nav-tab nav-tab-active" aria-current="page" href="' . esc_url( $url ) . '">' . esc_html__( 'Problems', 'performant-product-feed-diagnostics' ) . '</a></nav>';
+		if ( ! class_exists( 'WP_List_Table' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+		}
+		ProblemsTab::render( $request );
 	}
 
 	/**

@@ -457,7 +457,7 @@ No transient, no user meta, no post meta, no file.
 | `src/Rules.php`, `src/Checker.php` | F2, F5 (Rules tab) | administrator |
 | `src/Jobs/CheckJob.php`, `src/Jobs/DeadRun.php`, `src/Jobs/Batch.php`, `src/Jobs/Run.php` | F1, F5 (Check now, Cancel) | administrator, shop manager |
 | `src/Recheck.php` | F4, F1 (rows deleted on trash) | administrator, shop manager, a user who can only edit products |
-| `src/Admin/Screen.php` | F5, F3 | administrator, shop manager, subscriber (refused) |
+| `src/Admin/Screen.php`, `src/Admin/ProblemsTab.php` | F5, F3 | administrator, shop manager, subscriber (refused) |
 | `src/Admin/ProductBox.php` | F4 | shop manager, a user who can only edit products |
 | `src/Rest.php` | F1, F3, F5 | administrator, subscriber and logged-out (refused) |
 | `src/Status.php` | F5, F1, F3 (the header conditions) | administrator |

@@ -271,6 +271,90 @@ final class Items {
 	}
 
 	/**
+	 * The WHERE clause of a Problems tab view (every value prepared).
+	 *
+	 * @param string $view    errors, warnings or all.
+	 * @param string $rule    A rule slug, or ''.
+	 * @param int    $product Product ID, or 0.
+	 */
+	private static function view_where( string $view, string $rule, int $product ): string {
+		global $wpdb;
+		$where = array(
+			'warnings' => 'warnings > 0',
+			'all'      => '( errors > 0 OR warnings > 0 )',
+		)[ $view ] ?? 'errors > 0';
+		if ( '' !== $rule ) {
+			$where .= $wpdb->prepare( ' AND item_id IN ( SELECT item_id FROM ' . Lifecycle::problems_table() . ' WHERE rule = %s )', $rule ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Our table.
+		}
+		if ( $product > 0 ) {
+			$where .= $wpdb->prepare( ' AND product_id = %d', $product );
+		}
+		return $where;
+	}
+
+	/**
+	 * One page of the Problems tab, product_id highest first, then item_id (one query).
+	 *
+	 * @param string $view     errors, warnings or all.
+	 * @param string $rule     A rule slug, or ''.
+	 * @param int    $product  Product ID, or 0.
+	 * @param int    $page     Page, from 1.
+	 * @param int    $per_page Rows a page.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function page( string $view, string $rule, int $product, int $page, int $per_page = 50 ): array {
+		if ( ! self::ready() ) {
+			return array();
+		}
+		global $wpdb;
+		$per_page = max( 1, $per_page );
+		$offset   = max( 0, $page - 1 ) * $per_page;
+		$where    = self::view_where( $view, $rule, $product );
+		$sql      = 'SELECT item_id, product_id, kind, errors, warnings, checked FROM ' . Lifecycle::items_table() . ' WHERE ' . $where . $wpdb->prepare( ' ORDER BY product_id DESC, item_id ASC LIMIT %d OFFSET %d', $per_page, $offset );
+		$rows     = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table, $where is prepared.
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * How many items a Problems tab view holds (one query).
+	 *
+	 * @param string $view    errors, warnings or all.
+	 * @param string $rule    A rule slug, or ''.
+	 * @param int    $product Product ID, or 0.
+	 */
+	public static function page_total( string $view, string $rule, int $product ): int {
+		if ( ! self::ready() ) {
+			return 0;
+		}
+		global $wpdb;
+		$where = self::view_where( $view, $rule, $product );
+		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Lifecycle::items_table() . ' WHERE ' . $where ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table, $where is prepared.
+	}
+
+	/**
+	 * The problems of the given items, by item (one query).
+	 *
+	 * @param array<int, int|string> $item_ids Item IDs.
+	 * @return array<int, array<int, array{rule:string,level:string,detail:string}>>
+	 */
+	public static function problems_of( array $item_ids ): array {
+		if ( ! self::ready() || ! $item_ids ) {
+			return array();
+		}
+		global $wpdb;
+		$rows = $wpdb->get_results( 'SELECT item_id, rule, level, detail FROM ' . Lifecycle::problems_table() . ' WHERE item_id IN (' . self::int_list( $item_ids ) . ') ORDER BY item_id, id', ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table, an int list.
+		$out  = array();
+		foreach ( (array) $rows as $row ) {
+			$out[ (int) $row['item_id'] ][] = array(
+				'rule'   => (string) $row['rule'],
+				'level'  => (string) $row['level'],
+				'detail' => (string) $row['detail'],
+			);
+		}
+		return $out;
+	}
+
+	/**
 	 * Turn k/n rows into k => n.
 	 *
 	 * @param array<int, array<string, string>>|null $rows Query rows.
