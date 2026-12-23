@@ -7,6 +7,8 @@
 
 namespace Performant\ProductFeedDiagnostics;
 
+use Performant\ProductFeedDiagnostics\Core\Jobs;
+
 /**
  * Activation, schema version, multisite site hooks and uninstall.
  */
@@ -140,6 +142,7 @@ final class Lifecycle {
 
 		delete_option( 'perffeed_run' );
 		delete_option( self::ERROR_OPT );
+		Jobs::uninstall( 'perffeed_check_batch', 'check' );
 		if ( $keep ) {
 			return;
 		}
