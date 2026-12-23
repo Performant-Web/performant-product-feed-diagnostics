@@ -111,7 +111,7 @@ class SourcesTabTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_foot_is_on_the_problems_and_sources_tabs(): void {
-		foreach ( array( 'problems', 'sources' ) as $tab ) {
+		foreach ( array( 'problems', 'rules', 'sources' ) as $tab ) {
 			$html = $this->screen( $tab );
 			$this->assertStringContainsString( 'Keep data when the plugin is deleted', $html, $tab );
 			$this->assertDoesNotMatchRegularExpression( '/name="keep_data" value="1" checked/', $html );
