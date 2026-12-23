@@ -11,7 +11,9 @@ use Performant\ProductFeedDiagnostics\Core\Jobs;
 use Performant\ProductFeedDiagnostics\Core\Lock;
 use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
 use Performant\ProductFeedDiagnostics\Jobs\Run;
+use Performant\ProductFeedDiagnostics\Core\Events;
 use Performant\ProductFeedDiagnostics\Lifecycle;
+use Performant\ProductFeedDiagnostics\Sources;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
@@ -38,6 +40,7 @@ class RestTest extends WP_UnitTestCase {
 	public function tear_down(): void {
 		remove_all_filters( 'perffeed_capability' );
 		delete_site_option( 'perffeed_cleaned' );
+		delete_option( Sources::OPTION );
 		$this->wipe();
 		parent::tear_down();
 	}
@@ -168,6 +171,74 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( (string) $run['id'] ) ) );
 		$this->call( 'GET', '/status' );
 		$this->assertTrue( Jobs::pending( CheckJob::HOOK, array( (string) $run['id'] ) ) );
+	}
+
+	private function post_settings( array $params ) {
+		$request = new WP_REST_Request( 'POST', '/performant-feed/v1/settings' );
+		$request->set_body_params( $params );
+		return rest_do_request( $request );
+	}
+
+	public function test_settings_access(): void {
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->post_settings( array( 'keep_data' => true ) )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->post_settings( array( 'keep_data' => true ) )->get_status() );
+	}
+
+	public function test_settings_rejects_bad_sources_and_types(): void {
+		$this->admin();
+		foreach ( array( 'attribute:pa_nope', 'meta:', 'meta:has space' ) as $bad ) {
+			$response = $this->post_settings( array( 'brand_source' => $bad ) );
+			$this->assertSame( 400, $response->get_status(), $bad );
+			$this->assertSame( 'perffeed_invalid_source', $response->get_data()['code'] );
+		}
+		$this->assertFalse( get_option( Sources::OPTION ) );
+		$this->assertSame( 400, $this->post_settings( array( 'warn_missing_gtin' => 'maybe' ) )->get_status() );
+		$this->assertSame( 400, $this->post_settings( array() )->get_status() );
+	}
+
+	public function test_settings_stores_an_attribute_and_logs_only_its_kind(): void {
+		$this->admin();
+		$attribute = wc_create_attribute(
+			array(
+				'name' => 'Maker',
+				'slug' => 'maker',
+			)
+		);
+		register_taxonomy( 'pa_maker', 'product' );
+		$response = $this->post_settings( array( 'brand_source' => 'attribute:pa_maker' ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'attribute:pa_maker', Sources::settings()['brand_source'] );
+		$this->assertNotNull( Sources::settings()['sources_changed'] );
+		$entries = Events::recent();
+		$this->assertCount( 1, $entries );
+		$this->assertSame( 'attribute', $entries[0]['data']['brand_source'] );
+		$this->assertStringNotContainsString( 'maker', strtolower( (string) wp_json_encode( $entries ) ) );
+		wc_delete_attribute( $attribute );
+	}
+
+	public function test_settings_while_a_check_runs(): void {
+		$this->admin();
+		$this->call( 'POST', '/check' );
+		$before = get_option( Sources::OPTION );
+		$busy   = $this->post_settings( array( 'gtin_source' => 'meta:_my_gtin' ) );
+		$this->assertSame( 409, $busy->get_status() );
+		$this->assertSame( 'perffeed_busy', $busy->get_data()['code'] );
+		$this->assertSame( $before, get_option( Sources::OPTION ) );
+		$this->assertSame( 200, $this->post_settings( array( 'keep_data' => true ) )->get_status() );
+		$this->assertTrue( Sources::settings()['keep_data'] );
+		$this->assertNull( Sources::settings()['sources_changed'] );
+		$same = $this->post_settings(
+			array(
+				'brand_source'      => 'brands',
+				'gtin_source'       => 'core',
+				'warn_missing_gtin' => true,
+				'keep_data'         => false,
+			)
+		);
+		$this->assertSame( 200, $same->get_status() );
+		$this->assertFalse( Sources::settings()['keep_data'] );
 	}
 
 	public function test_registration_is_the_only_rest_callback_and_runs_no_query(): void {

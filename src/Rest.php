@@ -11,6 +11,7 @@ use Performant\ProductFeedDiagnostics\Core\Routes;
 use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
 use Performant\ProductFeedDiagnostics\Jobs\Run;
 use WP_Error;
+use WP_REST_Request;
 use WP_REST_Response;
 
 /**
@@ -25,6 +26,17 @@ final class Rest {
 		Routes::add( '/check', 'POST', array( self::class, 'check' ) );
 		Routes::add( '/check/cancel', 'POST', array( self::class, 'cancel' ) );
 		Routes::add( '/status', 'GET', array( self::class, 'status' ) );
+		Routes::add(
+			'/settings',
+			'POST',
+			array( self::class, 'settings' ),
+			array(
+				'brand_source'      => array( 'type' => 'string' ),
+				'gtin_source'       => array( 'type' => 'string' ),
+				'warn_missing_gtin' => array( 'type' => 'boolean' ),
+				'keep_data'         => array( 'type' => 'boolean' ),
+			)
+		);
 	}
 
 	/**
@@ -57,6 +69,21 @@ final class Rest {
 	public static function status(): WP_REST_Response {
 		CheckJob::revive();
 		return new WP_REST_Response( self::body(), 200 );
+	}
+
+	/**
+	 * POST /settings: any subset of the four settings.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function settings( WP_REST_Request $request ) {
+		$given = array_intersect_key( $request->get_params(), array_flip( array( 'brand_source', 'gtin_source', 'warn_missing_gtin', 'keep_data' ) ) );
+		if ( ! $given ) {
+			return Routes::error( 'rest_missing_callback_param', __( 'Send at least one setting.', 'performant-product-feed-diagnostics' ), 400 );
+		}
+		$saved = Sources::save( $given );
+		return is_wp_error( $saved ) ? $saved : new WP_REST_Response( $saved, 200 );
 	}
 
 	/**
