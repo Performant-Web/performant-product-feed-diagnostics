@@ -38,4 +38,6 @@ if ( ! Performant\ProductFeedDiagnostics\Requirements::are_met( PHP_VERSION, get
 require_once __DIR__ . '/src/Autoloader.php';
 Performant\ProductFeedDiagnostics\Autoloader::register( __DIR__ . '/src' );
 
+register_activation_hook( __FILE__, array( Performant\ProductFeedDiagnostics\Lifecycle::class, 'activate' ) );
+
 add_action( 'plugins_loaded', array( Performant\ProductFeedDiagnostics\Plugin::class, 'boot' ) );
