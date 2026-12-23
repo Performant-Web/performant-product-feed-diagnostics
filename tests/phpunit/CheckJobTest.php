@@ -635,4 +635,21 @@ class CheckJobTest extends WP_UnitTestCase {
 		restore_current_blog();
 		$this->assertSame( 'cancelled', get_option( Run::LAST )['stopped'] );
 	}
+
+	public function test_start_without_queue_keeps_the_lock_for_the_cli(): void {
+		$this->simple();
+		$this->assertSame( 202, CheckJob::start( false )['status'] );
+		$this->assertTrue( Lock::held( 'check' ) );
+		$this->assertSame( 'none', CheckJob::revive() );
+		$token = CheckJob::take_cli_token();
+		$this->assertNotNull( $token );
+		$this->assertTrue( Lock::release( 'check', $token ) );
+		$this->assertFalse( Lock::held( 'check' ) );
+	}
+
+	public function test_start_with_queue_releases_the_lock(): void {
+		$this->simple();
+		$this->assertSame( 202, CheckJob::start()['status'] );
+		$this->assertFalse( Lock::held( 'check' ) );
+	}
 }

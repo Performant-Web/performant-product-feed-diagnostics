@@ -56,6 +56,19 @@ namespace {
 }
 
 namespace WP_CLI\Utils {
+	class Stub_Progress_Bar {
+		public int $ticks = 0;
+		public function tick( $increment = 1 ): void {
+			$this->ticks += (int) $increment;
+		}
+		public function finish(): void {
+		}
+	}
+
+	function make_progress_bar( $message, $count ) {
+		return new Stub_Progress_Bar();
+	}
+
 	/**
 	 * @param string                           $format table, json or csv.
 	 * @param array<int, array<string, mixed>> $items  Rows.
