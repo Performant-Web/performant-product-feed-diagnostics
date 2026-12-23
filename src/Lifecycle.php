@@ -9,6 +9,7 @@ namespace Performant\ProductFeedDiagnostics;
 
 use Performant\ProductFeedDiagnostics\Core\Events;
 use Performant\ProductFeedDiagnostics\Core\Jobs;
+use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
 
 /**
  * Activation, schema version, multisite site hooks and uninstall.
@@ -54,6 +55,41 @@ final class Lifecycle {
 			return;
 		}
 		self::install();
+	}
+
+	/**
+	 * Deactivation: stop a running check as Cancel does. Keeps the tables, the settings and the log.
+	 * On a network, walks the sites in chunks of 100 until 20 seconds have passed (SPEC §14).
+	 *
+	 * @param bool $network_wide Whether deactivated for the whole network.
+	 */
+	public static function deactivate( $network_wide = false ): void {
+		if ( ! $network_wide || ! is_multisite() ) {
+			CheckJob::cancel();
+			return;
+		}
+		$began  = time();
+		$offset = 0;
+		$more   = true;
+		while ( $more ) {
+			$sites = get_sites(
+				array(
+					'fields' => 'ids',
+					'number' => 100,
+					'offset' => $offset,
+				)
+			);
+			foreach ( $sites as $site_id ) {
+				if ( time() - $began >= 20 ) {
+					return;
+				}
+				switch_to_blog( (int) $site_id );
+				CheckJob::cancel();
+				restore_current_blog();
+			}
+			$offset += 100;
+			$more    = 100 === count( $sites );
+		}
 	}
 
 	/**
