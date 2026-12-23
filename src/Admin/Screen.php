@@ -117,14 +117,33 @@ final class Screen {
 	private static function tabs(): void {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only arguments of a list.
 		$request = (array) wp_unslash( $_GET );
-		$url     = add_query_arg(
-			array(
-				'page' => self::SLUG,
-				'tab'  => 'problems',
-			),
-			admin_url( 'admin.php' )
+		$active  = isset( $request['tab'] ) && 'rules' === $request['tab'] ? 'rules' : 'problems';
+		$labels  = array(
+			'problems' => __( 'Problems', 'performant-product-feed-diagnostics' ),
+			'rules'    => __( 'Rules', 'performant-product-feed-diagnostics' ),
 		);
-		echo '<nav class="nav-tab-wrapper"><a class="nav-tab nav-tab-active" aria-current="page" href="' . esc_url( $url ) . '">' . esc_html__( 'Problems', 'performant-product-feed-diagnostics' ) . '</a></nav>';
+		echo '<nav class="nav-tab-wrapper">';
+		foreach ( $labels as $tab => $label ) {
+			$url = add_query_arg(
+				array(
+					'page' => self::SLUG,
+					'tab'  => $tab,
+				),
+				admin_url( 'admin.php' )
+			);
+			printf(
+				'<a class="nav-tab%1$s"%2$s href="%3$s">%4$s</a>',
+				$tab === $active ? ' nav-tab-active' : '',
+				$tab === $active ? ' aria-current="page"' : '',
+				esc_url( $url ),
+				esc_html( $label )
+			);
+		}
+		echo '</nav>';
+		if ( 'rules' === $active ) {
+			RulesTab::render();
+			return;
+		}
 		if ( ! class_exists( 'WP_List_Table' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 		}
