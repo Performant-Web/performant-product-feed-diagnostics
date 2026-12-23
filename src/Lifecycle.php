@@ -7,6 +7,7 @@
 
 namespace Performant\ProductFeedDiagnostics;
 
+use Performant\ProductFeedDiagnostics\Core\Events;
 use Performant\ProductFeedDiagnostics\Core\Jobs;
 
 /**
@@ -150,6 +151,7 @@ final class Lifecycle {
 		delete_option( self::SETTINGS_OPT );
 		delete_option( self::VERSION_OPT );
 		delete_option( 'perffeed_last_run' );
+		delete_option( Events::OPTION );
 	}
 
 	/**

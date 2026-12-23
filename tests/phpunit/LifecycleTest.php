@@ -32,7 +32,7 @@ class LifecycleTest extends WP_UnitTestCase {
 	private function wipe(): void {
 		global $wpdb;
 		$wpdb->query( 'DROP TABLE IF EXISTS ' . Lifecycle::items_table() . ', ' . Lifecycle::problems_table() ); // phpcs:ignore WordPress.DB
-		foreach ( array( 'perffeed_db_version', 'perffeed_table_error', 'perffeed_settings', 'perffeed_run', 'perffeed_last_run' ) as $option ) {
+		foreach ( array( 'perffeed_db_version', 'perffeed_table_error', 'perffeed_settings', 'perffeed_run', 'perffeed_last_run', 'perffeed_log' ) as $option ) {
 			delete_option( $option );
 		}
 	}
@@ -157,7 +157,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		Lifecycle::uninstall();
 		$this->assertFalse( $this->exists( Lifecycle::items_table() ) );
 		$this->assertFalse( $this->exists( Lifecycle::problems_table() ) );
-		foreach ( array( 'perffeed_settings', 'perffeed_db_version', 'perffeed_run', 'perffeed_last_run', 'perffeed_table_error' ) as $option ) {
+		foreach ( array( 'perffeed_settings', 'perffeed_db_version', 'perffeed_run', 'perffeed_last_run', 'perffeed_table_error', 'perffeed_log' ) as $option ) {
 			$this->assertFalse( get_option( $option ), $option );
 		}
 	}
@@ -168,7 +168,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		Lifecycle::uninstall();
 		$this->assertTrue( $this->exists( Lifecycle::items_table() ) );
 		$this->assertTrue( $this->exists( Lifecycle::problems_table() ) );
-		foreach ( array( 'perffeed_settings', 'perffeed_db_version', 'perffeed_last_run' ) as $option ) {
+		foreach ( array( 'perffeed_settings', 'perffeed_db_version', 'perffeed_last_run', 'perffeed_log' ) as $option ) {
 			$this->assertNotFalse( get_option( $option ), $option );
 		}
 		$this->assertFalse( get_option( 'perffeed_run' ) );
@@ -180,6 +180,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		update_option( 'perffeed_run', 'x', false );
 		update_option( 'perffeed_last_run', 'x', false );
 		update_option( 'perffeed_table_error', 'x', false );
+		update_option( 'perffeed_log', '[]', false );
 	}
 
 	/**
