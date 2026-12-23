@@ -254,4 +254,18 @@ class ItemsTest extends WP_UnitTestCase {
 		$this->assertSame( 'variation', $rows[1]['kind'] );
 		$this->assertSame( 0, Items::unchecked_variations( 5 ) );
 	}
+
+	public function test_problem_rows_is_one_ordered_query_with_filters() {
+		Items::write( 9, 9, 'simple', array( $this->problems( array( 'warning' ) )[0] ), '2026-01-01 00:00:00' );
+		Items::write( 4, 3, 'variation', array( $this->problems( array( 'error' ) )[0] ), '2026-01-01 00:00:00' );
+		Items::write( 2, 3, 'variation', array( $this->problems( array( 'error' ) )[0] ), '2026-01-01 00:00:00' );
+		$this->track();
+		$rows = Items::problem_rows( '', '', 0 );
+		$this->assertCount( 1, $this->queries );
+		$this->assertSame( array( 2, 4, 9 ), array_map( 'intval', wp_list_pluck( $rows, 'item_id' ) ) );
+		$this->assertSame( array( 'product_id', 'item_id', 'kind', 'name', 'rule', 'level', 'detail', 'checked' ), array_keys( $rows[0] ) );
+		$this->assertSame( '', $rows[0]['name'] );
+		$this->assertCount( 1, Items::problem_rows( 'warning', '', 0 ) );
+		$this->assertCount( 2, Items::problem_rows( '', '', 3 ) );
+	}
 }

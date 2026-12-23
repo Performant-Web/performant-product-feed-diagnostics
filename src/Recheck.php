@@ -195,10 +195,11 @@ final class Recheck {
 	 * Check one product by hand: its own item and up to 200 enabled variations (SPEC §8 F4). No HTTP, no queue.
 	 *
 	 * @param int $product_id The product.
-	 * @param int $item       A variation to include even past the 200th; 0 for none.
+	 * @param int $item       A variation to include even past the limit; 0 for none.
+	 * @param int $limit      Most variations to check; 0 for every enabled one (WP-CLI).
 	 * @return array{result: string, more: bool} result is checked, removed or cap.
 	 */
-	public static function product( int $product_id, int $item = 0 ): array {
+	public static function product( int $product_id, int $item = 0, int $limit = self::MAX_ITEMS ): array {
 		$out = array(
 			'result' => 'removed',
 			'more'   => false,
@@ -219,7 +220,7 @@ final class Recheck {
 		$enabled = Catalogue::VARIABLE === $kind ? Catalogue::variation_ids( $product_id ) : array();
 		Items::delete_variations_except( $product_id, $enabled );
 
-		$ids = array_slice( $enabled, 0, self::MAX_ITEMS );
+		$ids = $limit > 0 ? array_slice( $enabled, 0, $limit ) : $enabled;
 		if ( $item > 0 && in_array( $item, $enabled, true ) && ! in_array( $item, $ids, true ) ) {
 			$ids[] = $item;
 		}
@@ -232,7 +233,7 @@ final class Recheck {
 			}
 		}
 		$out['result'] = 'checked';
-		$out['more']   = count( $enabled ) > self::MAX_ITEMS;
+		$out['more']   = $limit > 0 && count( $enabled ) > $limit;
 		return $out;
 	}
 
