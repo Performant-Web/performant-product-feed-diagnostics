@@ -7,3 +7,5 @@
 
 require_once WP_PLUGIN_DIR . '/performant-product-feed-diagnostics/tests/fixtures/feed-lab/FeedLab.php';
 require_once WP_PLUGIN_DIR . '/performant-product-feed-diagnostics/tests/fixtures/feed-lab/command.php';
+require_once WP_PLUGIN_DIR . '/performant-product-feed-diagnostics/tests/fixtures/items/ItemsFixture.php';
+require_once WP_PLUGIN_DIR . '/performant-product-feed-diagnostics/tests/fixtures/items/command.php';

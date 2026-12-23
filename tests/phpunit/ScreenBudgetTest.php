@@ -1,0 +1,128 @@
+<?php
+/**
+ * The screen's query budget under the large fixture (SPEC §10).
+ *
+ * @package Performant\ProductFeedDiagnostics
+ */
+
+namespace Performant\ProductFeedDiagnostics\Tests;
+
+use Performant\ProductFeedDiagnostics\Admin\Screen;
+use Performant\ProductFeedDiagnostics\Jobs\Run;
+use Performant\ProductFeedDiagnostics\Lifecycle;
+use WP_UnitTestCase;
+
+// phpcs:disable WordPress.DB -- Counting rows of our own tables in a test.
+
+require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+require_once dirname( __DIR__ ) . '/fixtures/items/ItemsFixture.php';
+
+/**
+ * 12 queries of ours or fewer at 5,000 and at 50,000 rows; the time is reported, not asserted.
+ */
+class ScreenBudgetTest extends WP_UnitTestCase {
+
+	public function set_up(): void {
+		parent::set_up();
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		Lifecycle::install();
+		ItemsFixture::reset();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		foreach ( array( 'manage_woocommerce', 'edit_products', 'edit_others_products', 'edit_published_products' ) as $cap ) {
+			wp_get_current_user()->add_cap( $cap );
+		}
+		update_option( Run::LAST, array( 'finished' => time() ) );
+	}
+
+	public function tear_down(): void {
+		$_GET = array();
+		remove_all_filters( 'query' );
+		ItemsFixture::reset();
+		delete_option( Run::LAST );
+		parent::tear_down();
+	}
+
+	public function test_fixture_shape_at_5000_rows(): void {
+		global $wpdb;
+		$made  = ItemsFixture::build( 5000 );
+		$items = Lifecycle::items_table();
+		$probs = Lifecycle::problems_table();
+		$this->assertSame( 5000, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$items}" ) );
+		$this->assertSame( 10000, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$probs}" ) );
+		$this->assertSame( 2500, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$items} WHERE kind = 'simple'" ) );
+		$this->assertSame( 2500, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$items} WHERE kind = 'variation'" ) );
+		$this->assertSame( 50, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$items} i LEFT JOIN {$wpdb->posts} p ON p.ID = i.product_id WHERE p.ID IS NULL" ) );
+		$this->assertCount( 50, $made['deleted'] );
+		$this->assertSame( 0, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type IN ('product','product_variation') AND post_title = ''" ) );
+
+		ItemsFixture::reset();
+		$this->assertSame( 0, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$items}" ) );
+		$this->assertSame( 0, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$probs}" ) );
+		$this->assertSame( 0, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_name LIKE 'perffeed-items-%'" ) );
+	}
+
+	public function test_screen_budget_at_5000_rows(): void {
+		ItemsFixture::build( 5000 );
+		$this->measure( 5000, true );
+	}
+
+	public function test_screen_budget_at_50000_rows(): void {
+		ItemsFixture::build( 50000 );
+		$this->measure( 50000, false );
+	}
+
+	private function measure( int $rows, bool $check_names ): void {
+		$last  = (int) ceil( $rows / 50 );
+		$views = array(
+			'default page'      => array(),
+			'errors, last page' => array( 'paged' => (string) $last ),
+		);
+		foreach ( $views as $label => $get ) {
+			$html = $this->render( $rows, $label, $get );
+			$this->assertSame( 50, preg_match_all( "/<th class='product column-product/", $html ), $label );
+			if ( $check_names ) {
+				$this->assertStringContainsString( 'Items fixture product ', $html );
+				$this->assertStringContainsString( 'Size: S', $html );
+				if ( false === strpos( $html, 'no longer exists' ) ) {
+					continue;
+				}
+				$this->assertMatchesRegularExpression( '/Product #\d+ \(no longer exists\)/', $html );
+			}
+		}
+	}
+
+	private function render( int $rows, string $label, array $get ): string {
+		$_GET    = $get + array( 'page' => 'perffeed' );
+		$queries = array();
+		$user    = get_current_user_id();
+		wp_cache_flush();
+		wp_set_current_user( 0 );
+		wp_set_current_user( $user ); // A real request has the user loaded before the screen starts.
+		is_super_admin();
+		delete_option( 'perffeed_settings' );
+		update_option( Run::LAST, array( 'finished' => time() ) );
+		$src = dirname( __DIR__, 2 ) . '/src/';
+		add_filter(
+			'query',
+			static function ( $sql ) use ( &$queries, $src ) {
+				foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) as $frame ) { // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+					if ( isset( $frame['file'] ) && 0 === strpos( $frame['file'], $src ) ) {
+						$queries[] = $sql;
+						break;
+					}
+				}
+				return $sql;
+			}
+		);
+		$start = microtime( true );
+		ob_start();
+		Screen::render();
+		$html = (string) ob_get_clean();
+		$ms   = ( microtime( true ) - $start ) * 1000;
+		remove_all_filters( 'query' );
+		fwrite( STDERR, sprintf( "screen %d rows, %s: %.0f ms\n", $rows, $label, $ms ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$this->assertLessThanOrEqual( 12, count( $queries ), implode( "\n", $queries ) );
+		return $html;
+	}
+}
