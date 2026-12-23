@@ -21,7 +21,10 @@ if ( ! Performant\ProductFeedDiagnostics\Requirements::are_met( PHP_VERSION, get
 require_once __DIR__ . '/src/Autoloader.php';
 Performant\ProductFeedDiagnostics\Autoloader::register( __DIR__ . '/src' );
 
-if ( is_multisite() ) {
+if ( is_multisite() && get_site_option( 'perffeed_cleaned' ) ) {
+	// `wp performant-feed cleanup --network` already did the walk.
+	delete_site_option( 'perffeed_cleaned' );
+} elseif ( is_multisite() ) {
 	$perffeed_offset = 0;
 	$perffeed_more   = false;
 	do {

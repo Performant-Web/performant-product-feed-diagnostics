@@ -18,10 +18,10 @@ final class Items {
 	const DEFAULT_CAP = 50000;
 
 	/**
-	 * Whether the tables are known to exist. An autoloaded option, no query.
+	 * Whether the tables are known to exist and the network's data was not removed. Autoloaded options, at most one query a request.
 	 */
 	public static function ready(): bool {
-		return false !== get_option( Lifecycle::VERSION_OPT, false );
+		return ! Lifecycle::cleaned() && false !== get_option( Lifecycle::VERSION_OPT, false );
 	}
 
 	/**

@@ -126,6 +126,43 @@ final class Cli {
 	}
 
 	/**
+	 * Removes the plugin's data from every site of a network, 100 sites at a time.
+	 *
+	 * For a network too large for uninstall to walk. Does for each site what uninstall does (a site with
+	 * Keep data on keeps its data), then marks the network as cleaned. Delete the plugin afterwards.
+	 *
+	 * ## OPTIONS
+	 *
+	 * --network
+	 * : Required, so the command can't be run by accident.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp performant-feed cleanup --network
+	 *
+	 * @param array<int, string>   $args  Positional arguments.
+	 * @param array<string, mixed> $assoc Options.
+	 */
+	public function cleanup( $args, $assoc ): void {
+		unset( $args );
+		if ( empty( $assoc['network'] ) ) {
+			self::usage( __( "Add --network: this command removes the plugin's data from every site of the network.", 'performant-product-feed-diagnostics' ) );
+		}
+		if ( ! is_multisite() ) {
+			self::usage( __( 'This site is not a network. Delete the plugin from the Plugins screen to remove its data.', 'performant-product-feed-diagnostics' ) );
+		}
+		$bar    = \WP_CLI\Utils\make_progress_bar( __( 'Removing data', 'performant-product-feed-diagnostics' ), (int) get_sites( array( 'count' => true ) ) );
+		$result = Lifecycle::cleanup_network(
+			static function () use ( $bar ): void {
+				$bar->tick();
+			}
+		);
+		$bar->finish();
+		/* translators: 1: number of sites, 2: number of sites that kept their data */
+		WP_CLI::success( sprintf( __( "Removed this plugin's data from %1\$d sites. %2\$d kept it because Keep data was on. Delete the plugin now, or deactivate and activate it again to use it.", 'performant-product-feed-diagnostics' ), $result['sites'], $result['kept'] ) );
+	}
+
+	/**
 	 * A whole run in this process: it takes the lock, drives every batch itself and queues none (F6, F1 steps 1 and 8).
 	 */
 	private static function run(): void {
@@ -204,7 +241,7 @@ final class Cli {
 	 * The tables must exist, and the network's data must not have been removed (SPEC §11, §14).
 	 */
 	private static function prepare(): void {
-		if ( is_multisite() && get_site_option( 'perffeed_cleaned' ) ) {
+		if ( Lifecycle::cleaned() ) {
 			WP_CLI::error( __( "This plugin's data was removed from the network.", 'performant-product-feed-diagnostics' ) );
 		}
 		$error = Lifecycle::ensure();
