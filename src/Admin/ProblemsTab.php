@@ -8,6 +8,7 @@
 namespace Performant\ProductFeedDiagnostics\Admin;
 
 use Performant\ProductFeedDiagnostics\Items;
+use Performant\ProductFeedDiagnostics\Recheck;
 use Performant\ProductFeedDiagnostics\Jobs\Run;
 use Performant\ProductFeedDiagnostics\Rules;
 use Performant\ProductFeedDiagnostics\Sources;
@@ -222,7 +223,24 @@ final class ProblemsTab extends \WP_List_Table {
 			$text = sprintf( __( 'Variation #%d', 'performant-product-feed-diagnostics' ), (int) $item['item_id'] );
 			$out .= '<br>' . esc_html( '' !== $attrs ? $text . ': ' . $attrs : $text );
 		}
-		return $out;
+		return $out . $this->row_actions( $this->actions_for( $product_id, $item ) );
+	}
+
+	/**
+	 * The row's actions: "Check again", for a user who can edit the product.
+	 *
+	 * @param int                  $product_id The product.
+	 * @param array<string, mixed> $item       The row.
+	 * @return array<string, string>
+	 */
+	private function actions_for( int $product_id, array $item ): array {
+		if ( ! current_user_can( 'edit_post', $product_id ) ) {
+			return array();
+		}
+		$variation = 'variation' === $item['kind'] ? (int) $item['item_id'] : 0;
+		return array(
+			'check' => '<a href="' . esc_url( Recheck::link( $product_id, $variation ) ) . '">' . esc_html__( 'Check again', 'performant-product-feed-diagnostics' ) . '</a>',
+		);
 	}
 
 	/**
