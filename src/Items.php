@@ -20,7 +20,7 @@ final class Items {
 	/**
 	 * Whether the tables are known to exist. An autoloaded option, no query.
 	 */
-	private static function ready(): bool {
+	public static function ready(): bool {
 		return false !== get_option( Lifecycle::VERSION_OPT, false );
 	}
 
@@ -102,6 +102,34 @@ final class Items {
 	 */
 	public static function delete_items( array $item_ids ): bool {
 		return self::delete_by( 'item_id', $item_ids );
+	}
+
+	/**
+	 * Delete every row of the given products, and the given items, from both tables (2 queries).
+	 *
+	 * One statement per table for both lists, so a request that trashes a product and a variation
+	 * still takes 2 queries. A product's variations carry its product_id, so they go with it.
+	 *
+	 * @param array<int, int|string> $product_ids Product IDs.
+	 * @param array<int, int|string> $item_ids    Items (simple, variable or variation) IDs.
+	 */
+	public static function delete_rows( array $product_ids, array $item_ids ): bool {
+		if ( ! self::ready() ) {
+			return true;
+		}
+		$conditions = array();
+		if ( $product_ids ) {
+			$conditions[] = 'product_id IN (' . self::int_list( $product_ids ) . ')';
+		}
+		if ( $item_ids ) {
+			$conditions[] = 'item_id IN (' . self::int_list( $item_ids ) . ')';
+		}
+		if ( ! $conditions ) {
+			return true;
+		}
+		$where = implode( ' OR ', $conditions );
+		return self::run( 'DELETE FROM ' . Lifecycle::problems_table() . " WHERE {$where}" )
+			&& self::run( 'DELETE FROM ' . Lifecycle::items_table() . " WHERE {$where}" );
 	}
 
 	/**

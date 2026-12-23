@@ -39,3 +39,4 @@ Each rule links to the Google help page that describes it, so you can read Googl
 
 = 0.1.0 =
 * In development.
+* A product or variation that is trashed, deleted or unpublished loses its checked rows at once.
