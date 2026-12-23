@@ -113,6 +113,19 @@ class ProblemsTabTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'post=987654', $html );
 	}
 
+	public function test_check_again_names_the_variation_and_is_absent_for_a_deleted_product(): void {
+		$parent = self::factory()->post->create( array( 'post_type' => 'product' ) );
+		Items::write( 777, $parent, 'variation', array( $this->problem( 'price-missing', 'error', '' ) ), '2026-01-02 03:04:05' );
+		$html = $this->html();
+		$this->assertStringContainsString( 'Check again', $html );
+		$this->assertStringContainsString( 'item=777', $html );
+		$this->assertStringContainsString( 'product=' . $parent, $html );
+
+		$this->wipe();
+		$this->add( 987654 );
+		$this->assertStringNotContainsString( 'Check again', $this->html() );
+	}
+
 	public function test_detail_is_escaped_and_errors_come_first(): void {
 		$id = self::factory()->post->create( array( 'post_type' => 'product' ) );
 		Items::write(

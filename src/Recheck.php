@@ -89,6 +89,122 @@ final class Recheck {
 		}
 	}
 
+	const ACTION    = 'perffeed_check_product';
+	const MAX_ITEMS = 200;
+
+	/**
+	 * The address of the "Check this product" link, nonce included.
+	 *
+	 * @param int $product_id The product.
+	 * @param int $item       A variation to include even past the 200th; 0 for none.
+	 */
+	public static function link( int $product_id, int $item = 0 ): string {
+		$args = array(
+			'action'  => self::ACTION,
+			'product' => $product_id,
+		);
+		if ( $item > 0 ) {
+			$args['item'] = $item;
+		}
+		return wp_nonce_url( add_query_arg( $args, admin_url( 'admin-post.php' ) ), self::ACTION . '_' . $product_id );
+	}
+
+	/**
+	 * Check one product by hand: its own item and up to 200 enabled variations (SPEC §8 F4). No HTTP, no queue.
+	 *
+	 * @param int $product_id The product.
+	 * @param int $item       A variation to include even past the 200th; 0 for none.
+	 * @return array{result: string, more: bool} result is checked, removed or cap.
+	 */
+	public static function product( int $product_id, int $item = 0 ): array {
+		$out = array(
+			'result' => 'removed',
+			'more'   => false,
+		);
+		if ( ! Items::ready() ) {
+			return $out;
+		}
+		$product = wc_get_product( $product_id );
+		$kind    = $product && Catalogue::is_product( $product ) ? Catalogue::kind( $product ) : null;
+		if ( null === $kind ) {
+			Items::delete_products( array( $product_id ) );
+			return $out;
+		}
+		if ( ! Items::has_own_row( $product_id ) && Items::count() >= Items::cap() ) {
+			$out['result'] = 'cap';
+			return $out;
+		}
+		$enabled = Catalogue::VARIABLE === $kind ? Catalogue::variation_ids( $product_id ) : array();
+		Items::delete_variations_except( $product_id, $enabled );
+
+		$ids = array_slice( $enabled, 0, self::MAX_ITEMS );
+		if ( $item > 0 && in_array( $item, $enabled, true ) && ! in_array( $item, $ids, true ) ) {
+			$ids[] = $item;
+		}
+		$warn = (bool) Sources::settings()['warn_missing_gtin'];
+		self::write_item( $product, $kind, $warn );
+		foreach ( $ids as $id ) {
+			$variation = wc_get_product( $id );
+			if ( $variation ) {
+				self::write_item( $variation, Catalogue::VARIATION, $warn, $product_id );
+			}
+		}
+		$out['result'] = 'checked';
+		$out['more']   = count( $enabled ) > self::MAX_ITEMS;
+		return $out;
+	}
+
+	/**
+	 * Check and store one item.
+	 *
+	 * @param \WC_Product $item       The product or variation.
+	 * @param string      $kind       simple, variable or variation.
+	 * @param bool        $warn       Whether a missing GTIN is a warning.
+	 * @param int         $product_id The parent product for a variation; 0 when $item is the product.
+	 */
+	private static function write_item( $item, string $kind, bool $warn, int $product_id = 0 ): void {
+		$problems = Checker::check( Values::for( $item, $kind ), $warn );
+		Items::write( $item->get_id(), $product_id > 0 ? $product_id : $item->get_id(), $kind, $problems, gmdate( 'Y-m-d H:i:s' ) );
+	}
+
+	/**
+	 * The admin-post.php handler behind the link, in SPEC F4's order: nonce, product exists, capability.
+	 */
+	public static function handle(): void {
+		$id = isset( $_GET['product'] ) ? absint( $_GET['product'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified next.
+		check_admin_referer( self::ACTION . '_' . $id );
+		$post = $id > 0 ? get_post( $id ) : null;
+		if ( ! $post || 'product' !== $post->post_type ) {
+			wp_die(
+				esc_html( sprintf( /* translators: %d: a product ID */ __( 'Product #%d was not found.', 'performant-product-feed-diagnostics' ), $id ) ),
+				'',
+				array(
+					'response'  => 404,
+					'back_link' => true,
+					'link_url'  => esc_url( admin_url( 'edit.php?post_type=product' ) ),
+					'link_text' => esc_html__( 'Back to Products', 'performant-product-feed-diagnostics' ),
+				)
+			);
+		}
+		if ( ! current_user_can( 'edit_post', $id ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to check this product.', 'performant-product-feed-diagnostics' ), '', array( 'response' => 403 ) );
+		}
+		$item   = isset( $_GET['item'] ) ? absint( $_GET['item'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified above.
+		$done   = self::product( $id, $item );
+		$back   = wp_get_referer();
+		$admin  = admin_url();
+		$target = ( $back && str_starts_with( $back, $admin ) ) ? $back : (string) get_edit_post_link( $id, 'raw' );
+		$target = remove_query_arg( array( 'perffeed_more', 'perffeed_cap' ), $target );
+		if ( $done['more'] ) {
+			$target = add_query_arg( 'perffeed_more', '1', $target );
+		}
+		if ( 'cap' === $done['result'] ) {
+			$target = add_query_arg( 'perffeed_cap', '1', $target );
+		}
+		wp_safe_redirect( $target );
+		exit;
+	}
+
 	/**
 	 * Delete the collected rows: at most 2 queries, then forget the IDs.
 	 */

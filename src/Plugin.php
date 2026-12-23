@@ -51,6 +51,7 @@ final class Plugin {
 
 		if ( is_admin() ) {
 			Screen::register();
+			add_action( 'admin_post_' . Recheck::ACTION, array( Recheck::class, 'handle' ) );
 		}
 
 		add_action( 'rest_api_init', array( Rest::class, 'register' ) );
