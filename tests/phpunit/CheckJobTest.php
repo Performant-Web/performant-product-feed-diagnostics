@@ -434,4 +434,205 @@ class CheckJobTest extends WP_UnitTestCase {
 		$this->assertSame( 'none', $last['stopped'] );
 		$this->assertNull( Run::raw() );
 	}
+	/**
+	 * Make the lock row's expiry past.
+	 */
+	private function expire_lock(): void {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s", 'dead|' . ( time() - 10 ), Lock::PREFIX . 'check' ) );
+	}
+
+	/**
+	 * Write the run with changes, as another process would.
+	 *
+	 * @param array<string, mixed> $changes Fields.
+	 */
+	private function poke( array $changes ): void {
+		global $wpdb;
+		$run = array_merge( Run::read(), $changes );
+		$wpdb->update( $wpdb->options, array( 'option_value' => wp_json_encode( $run ) ), array( 'option_name' => Run::OPTION ) );
+	}
+
+	/**
+	 * A run on each runner.
+	 *
+	 * @param string $runner The runner.
+	 * @dataProvider runners
+	 */
+	public function test_cancel_during_a_batch( string $runner ): void {
+		global $wpdb;
+		$this->use_runner( $runner );
+		$this->simple();
+		$this->simple();
+		$id        = $this->start();
+		$cancelled = false;
+		add_action(
+			'perffeed_item_checked',
+			static function () use ( &$cancelled, $wpdb ) {
+				if ( ! $cancelled ) {
+					$cancelled = true;
+					$wpdb->delete( $wpdb->options, array( 'option_name' => Run::OPTION ) );
+					update_option( Run::LAST, array( 'stopped' => 'cancelled' ) );
+				}
+			}
+		);
+		CheckJob::batch( $id );
+		$this->assertSame( 'cancelled', get_option( Run::LAST )['stopped'] );
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
+		$this->assertFalse( Lock::held( 'check' ) );
+		$this->assertNull( Run::raw() );
+		$this->assertSame( 202, CheckJob::start()['status'] );
+		$new = (string) Run::read()['id'];
+		CheckJob::batch( $id );
+		$this->assertSame( $new, Run::read()['id'] );
+		$this->assertSame( 0, Run::read()['done'] );
+	}
+
+	/**
+	 * A run on each runner.
+	 *
+	 * @param string $runner The runner.
+	 * @dataProvider runners
+	 */
+	public function test_cancel( string $runner ): void {
+		$this->use_runner( $runner );
+		CheckJob::cancel();
+		$this->assertFalse( get_option( Run::LAST ) );
+		$id = $this->start();
+		CheckJob::cancel();
+		$this->assertSame( 'cancelled', get_option( Run::LAST )['stopped'] );
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
+		$count = Events::count();
+		CheckJob::cancel();
+		$this->assertSame( $count, Events::count() );
+	}
+
+	/**
+	 * A run on each runner.
+	 *
+	 * @param string $runner The runner.
+	 * @dataProvider runners
+	 */
+	public function test_a_run_that_died_in_a_product( string $runner ): void {
+		$this->use_runner( $runner );
+		$p  = array( $this->simple(), $this->simple(), $this->simple(), $this->simple() );
+		$id = $this->start();
+		Jobs::remove( CheckJob::HOOK, array( $id ) );
+		$this->poke(
+			array(
+				'current' => $p[2],
+				'done'    => 1,
+				'after'   => $p[3],
+			)
+		);
+		$token = Lock::take( 'check' );
+		$this->assertSame( 'none', CheckJob::revive() );
+		Lock::release( 'check', (string) $token );
+		$this->assertSame( 'resumed', CheckJob::revive() );
+		$run = Run::read();
+		$this->assertSame( array( $p[2] ), $run['failed']['ids'] );
+		$this->assertSame( 2, $run['done'] );
+		$this->assertSame( $p[2], $run['after'] );
+		$this->assertSame( 0, $run['current'] );
+		$this->assertTrue( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
+		$this->assertSame( 1, count( array_filter( Events::recent( 50 ), static fn( $e ) => 'died' === ( $e['result'] ?? '' ) ) ) );
+		$this->assertFalse( Lock::held( 'check' ) );
+		$this->assertSame( 'none', CheckJob::revive() );
+		$this->drive( $id );
+		$this->assertSame( 4, get_option( Run::LAST )['done'] );
+		$this->assertSame( 2, $this->rows() );
+	}
+
+	/**
+	 * A run on each runner.
+	 *
+	 * @param string $runner The runner.
+	 * @dataProvider runners
+	 */
+	public function test_a_run_that_died_between_products( string $runner ): void {
+		$this->use_runner( $runner );
+		$this->simple();
+		$id = $this->start();
+		Jobs::remove( CheckJob::HOOK, array( $id ) );
+		$this->poke( array( 'done' => 1 ) );
+		$this->assertSame( 'resumed', CheckJob::revive() );
+		$this->assertSame( 1, Run::read()['revived'] );
+		$this->assertTrue( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
+		Jobs::remove( CheckJob::HOOK, array( $id ) );
+		$this->assertSame( 'ended', CheckJob::revive() );
+		$last = get_option( Run::LAST );
+		$this->assertSame( 'error', $last['stopped'] );
+		$this->assertSame( 'The check stopped unexpectedly.', $last['message'] );
+		$this->assertSame( 202, CheckJob::start()['status'] );
+	}
+
+	/**
+	 * A run on each runner.
+	 *
+	 * @param string $runner The runner.
+	 * @dataProvider runners
+	 */
+	public function test_the_lock_held_and_the_cli( string $runner ): void {
+		$this->use_runner( $runner );
+		$id = $this->start();
+		Jobs::remove( CheckJob::HOOK, array( $id ) );
+		$token = Lock::take( 'check' );
+		$this->assertSame( 'none', CheckJob::revive() );
+		$this->assertSame( -1, Run::read()['revived'] );
+		Lock::release( 'check', (string) $token );
+		$this->assertSame( 'resumed', CheckJob::revive( true ) );
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
+		$this->assertTrue( Lock::held( 'check' ) );
+		$this->assertNotNull( CheckJob::take_cli_token() );
+	}
+
+	/**
+	 * A run on each runner.
+	 *
+	 * @param string $runner The runner.
+	 * @dataProvider runners
+	 */
+	public function test_a_run_that_waits( string $runner ): void {
+		$this->use_runner( $runner );
+		$id = $this->start();
+		$this->assertFalse( CheckJob::waiting() );
+		$this->poke( array( 'beat' => gmdate( 'Y-m-d H:i:s', time() - 360 ) ) );
+		$this->assertTrue( CheckJob::waiting() );
+		$this->assertSame( 'none', CheckJob::revive() );
+		$this->assertSame( $id, Run::read()['id'] );
+		$this->assertTrue( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
+	}
+
+	public function test_deactivation(): void {
+		$this->use_runner( Jobs::WP );
+		$this->simple();
+		$id = $this->start();
+		Lifecycle::deactivate();
+		$this->assertNull( Run::raw() );
+		$this->assertSame( 'cancelled', get_option( Run::LAST )['stopped'] );
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
+		CheckJob::batch( $id );
+		$this->assertNull( Run::raw() );
+		$this->assertSame( 'cancelled', get_option( Run::LAST )['stopped'] );
+	}
+
+	public function test_network_deactivation(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$this->use_runner( Jobs::WP );
+		$other = self::factory()->blog->create();
+		$this->start();
+		switch_to_blog( $other );
+		Lifecycle::install();
+		$this->assertSame( 202, CheckJob::start()['status'] );
+		restore_current_blog();
+		Lifecycle::deactivate( true );
+		$this->assertNull( Run::raw() );
+		switch_to_blog( $other );
+		$this->assertNull( Run::raw() );
+		$this->assertSame( 'cancelled', get_option( Run::LAST )['stopped'] );
+		restore_current_blog();
+		$this->assertSame( 'cancelled', get_option( Run::LAST )['stopped'] );
+	}
 }

@@ -29,6 +29,23 @@ define( 'PERFFEED_DIR', __DIR__ );
 
 require_once __DIR__ . '/src/Requirements.php';
 
+/**
+ * Deactivation: stops a running check. Needs only the autoloader, so it works where WooCommerce is not loaded (SPEC §14).
+ *
+ * @param bool $network_wide Whether deactivated for the whole network.
+ */
+function perffeed_deactivate( $network_wide = false ): void {
+	if ( ! Performant\ProductFeedDiagnostics\Requirements::are_met( PHP_VERSION, get_bloginfo( 'version' ) ) ) {
+		return;
+	}
+	if ( ! class_exists( 'Performant\\ProductFeedDiagnostics\\Autoloader', false ) ) {
+		require_once __DIR__ . '/src/Autoloader.php';
+		Performant\ProductFeedDiagnostics\Autoloader::register( __DIR__ . '/src' );
+	}
+	Performant\ProductFeedDiagnostics\Lifecycle::deactivate( (bool) $network_wide );
+}
+register_deactivation_hook( __FILE__, 'perffeed_deactivate' );
+
 if ( ! Performant\ProductFeedDiagnostics\Requirements::are_met( PHP_VERSION, get_bloginfo( 'version' ) ) ) {
 	// The message is translated at display time (translations can't load this early), on the Plugins screen only.
 	add_action( 'admin_notices', array( 'Performant\\ProductFeedDiagnostics\\Requirements', 'render_notice' ) );
