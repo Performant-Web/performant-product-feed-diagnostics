@@ -107,6 +107,7 @@ final class Screen {
 			}
 			self::controls();
 			self::tabs();
+			SourcesTab::foot();
 		}
 		echo '</div>';
 	}
@@ -117,10 +118,11 @@ final class Screen {
 	private static function tabs(): void {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only arguments of a list.
 		$request = (array) wp_unslash( $_GET );
-		$active  = isset( $request['tab'] ) && 'rules' === $request['tab'] ? 'rules' : 'problems';
+		$active  = isset( $request['tab'] ) && in_array( $request['tab'], array( 'rules', 'sources' ), true ) ? $request['tab'] : 'problems';
 		$labels  = array(
 			'problems' => __( 'Problems', 'performant-product-feed-diagnostics' ),
 			'rules'    => __( 'Rules', 'performant-product-feed-diagnostics' ),
+			'sources'  => __( 'Sources', 'performant-product-feed-diagnostics' ),
 		);
 		echo '<nav class="nav-tab-wrapper">';
 		foreach ( $labels as $tab => $label ) {
@@ -142,6 +144,10 @@ final class Screen {
 		echo '</nav>';
 		if ( 'rules' === $active ) {
 			RulesTab::render();
+			return;
+		}
+		if ( 'sources' === $active ) {
+			SourcesTab::render();
 			return;
 		}
 		if ( ! class_exists( 'WP_List_Table' ) ) {

@@ -59,6 +59,68 @@
 		show( progress, true );
 	}
 
+	function field( form, name ) {
+		return form.elements[ name ];
+	}
+
+	function source( form, group ) {
+		const choice = form.querySelector(
+			'input[name="' + group + '_source"]:checked'
+		);
+		if ( ! choice ) {
+			return undefined;
+		}
+		if ( choice.value === 'attribute' ) {
+			return 'attribute:' + field( form, 'brand_attribute' ).value;
+		}
+		if ( choice.value === 'meta' ) {
+			return 'meta:' + field( form, group + '_meta' ).value.trim();
+		}
+		return choice.value;
+	}
+
+	function settingsOf( form ) {
+		if ( form.dataset.perffeedForm === 'foot' ) {
+			return { keep_data: field( form, 'keep_data' ).checked };
+		}
+		return {
+			brand_source: source( form, 'brand' ),
+			gtin_source: source( form, 'gtin' ),
+			warn_missing_gtin: field( form, 'warn_missing_gtin' ).checked,
+		};
+	}
+
+	function showError( message ) {
+		const box =
+			document.getElementById( 'perffeed-settings-notice' ) || root;
+		const notice = document.createElement( 'div' );
+		notice.className = 'notice notice-error inline';
+		const text = document.createElement( 'p' );
+		text.textContent = message;
+		notice.appendChild( text );
+		box.replaceChildren( notice );
+	}
+
+	root.querySelectorAll( 'form[data-perffeed-form]' ).forEach(
+		function ( form ) {
+			form.addEventListener( 'submit', function ( event ) {
+				event.preventDefault();
+				apiFetch( {
+					path: base + '/settings',
+					method: 'POST',
+					data: settingsOf( form ),
+				} ).then(
+					function () {
+						window.location.reload();
+					},
+					function ( error ) {
+						showError( ( error && error.message ) || '' );
+					}
+				);
+			} );
+		}
+	);
+
 	if ( checkButton ) {
 		checkButton.addEventListener( 'click', function () {
 			checkButton.disabled = true;
