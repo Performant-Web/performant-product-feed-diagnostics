@@ -244,4 +244,14 @@ class ItemsTest extends WP_UnitTestCase {
 		$this->assertTrue( Items::write( 1, 1, 'simple', $this->problems( array( 'error' ) ), '2026-01-01 00:00:00' ) );
 		$this->assertSame( array(), $this->queries );
 	}
+
+	public function test_box_joins_problems_and_unchecked_counts_variations() {
+		Items::write( 5, 5, 'variable', array(), '2026-01-01 00:00:00' );
+		Items::write( 6, 5, 'variation', $this->problems( array( 'error' ) ), '2026-01-01 00:00:00' );
+		$rows = Items::box( 5 );
+		$this->assertCount( 2, $rows );
+		$this->assertNull( $rows[0]['rule'] );
+		$this->assertSame( 'variation', $rows[1]['kind'] );
+		$this->assertSame( 0, Items::unchecked_variations( 5 ) );
+	}
 }

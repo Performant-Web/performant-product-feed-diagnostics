@@ -7,6 +7,7 @@
 
 namespace Performant\ProductFeedDiagnostics;
 
+use Performant\ProductFeedDiagnostics\Admin\ProductBox;
 use Performant\ProductFeedDiagnostics\Admin\Screen;
 use Performant\ProductFeedDiagnostics\Core\Jobs;
 use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
@@ -51,6 +52,7 @@ final class Plugin {
 
 		if ( is_admin() ) {
 			Screen::register();
+			add_action( 'add_meta_boxes_product', array( ProductBox::class, 'add' ) );
 			add_action( 'admin_post_' . Recheck::ACTION, array( Recheck::class, 'handle' ) );
 		}
 
