@@ -42,6 +42,88 @@ final class Recheck {
 	public static function register(): void {
 		add_action( 'transition_post_status', array( self::class, 'on_transition' ), 10, 3 );
 		add_action( 'before_delete_post', array( self::class, 'on_delete' ), 10, 2 );
+		// Priority 100: after WooCommerce stored the product (SPEC §15 Q1).
+		add_action( 'woocommerce_process_product_meta', array( self::class, 'on_product_saved' ), 100, 1 );
+		add_action( 'woocommerce_save_product_variation', array( self::class, 'on_variation_saved' ), 100, 1 );
+		add_action( 'woocommerce_product_quick_edit_save', array( self::class, 'on_quick_edit' ), 10, 1 );
+	}
+
+	/**
+	 * The product edit screen was saved.
+	 *
+	 * @param int $post_id The product.
+	 */
+	public static function on_product_saved( $post_id ): void {
+		self::saved_product( (int) $post_id );
+	}
+
+	/**
+	 * A variation was saved from the Variations panel.
+	 *
+	 * @param int $variation_id The variation.
+	 */
+	public static function on_variation_saved( $variation_id ): void {
+		self::saved_variation( (int) $variation_id );
+	}
+
+	/**
+	 * Quick Edit was saved.
+	 *
+	 * @param mixed $product The WC_Product.
+	 */
+	public static function on_quick_edit( $product ): void {
+		if ( $product instanceof \WC_Product ) {
+			self::saved_product( $product->get_id() );
+		}
+	}
+
+	/**
+	 * Re-check a saved product's own item, and drop variation rows that no longer apply (SPEC §8 F4).
+	 * Variations' own rows are written by their own save. At most 10 queries of ours.
+	 *
+	 * @param int $id The product.
+	 */
+	public static function saved_product( int $id ): void {
+		if ( ! Items::ready() ) {
+			return;
+		}
+		$product = wc_get_product( $id );
+		$kind    = $product && Catalogue::is_product( $product ) ? Catalogue::kind( $product ) : null;
+		if ( null === $kind ) {
+			Items::delete_products( array( $id ) );
+			return;
+		}
+		if ( ! Items::has_own_row( $id ) && Items::count() >= Items::cap() ) {
+			return;
+		}
+		Items::delete_variations_except( $id, Catalogue::VARIABLE === $kind ? Catalogue::variation_ids( $id ) : array() );
+		self::write_item( $product, $kind, (bool) Sources::settings()['warn_missing_gtin'] );
+	}
+
+	/**
+	 * Re-check one saved variation, only when its product has been checked. At most 6 queries of ours.
+	 *
+	 * @param int $id The variation.
+	 */
+	public static function saved_variation( int $id ): void {
+		if ( ! Items::ready() ) {
+			return;
+		}
+		$variation = wc_get_product( $id );
+		if ( ! $variation instanceof \WC_Product_Variation ) {
+			Items::delete_items( array( $id ) );
+			return;
+		}
+		$parent_id = $variation->get_parent_id();
+		if ( ! Items::has_own_row( $parent_id ) ) {
+			return;
+		}
+		$parent = wc_get_product( $parent_id );
+		if ( 'publish' !== $variation->get_status( 'edit' ) || ! $parent || ! Catalogue::is_product( $parent ) || Catalogue::VARIABLE !== Catalogue::kind( $parent ) ) {
+			Items::delete_items( array( $id ) );
+			return;
+		}
+		self::write_item( $variation, Catalogue::VARIATION, (bool) Sources::settings()['warn_missing_gtin'], $parent_id );
 	}
 
 	/**
