@@ -82,3 +82,40 @@ function wc_get_product( $id ) {
 function wc_get_attribute_taxonomy_names() {
 	return array();
 }
+
+/*
+ * The Action Scheduler members Jobs uses; it ships inside WooCommerce.
+ */
+class ActionScheduler_Store {
+	const STATUS_PENDING = 'pending';
+	/** @param string $id Action id. */
+	public function delete_action( $id ): void {
+	}
+}
+class ActionScheduler {
+	public static function store(): ActionScheduler_Store {
+		return new ActionScheduler_Store();
+	}
+}
+/**
+ * @param int    $timestamp When.
+ * @param string $hook      Hook.
+ * @param array  $args      Arguments.
+ */
+function as_schedule_single_action( $timestamp, $hook, $args = array() ): int {
+	return (int) $timestamp + count( array( $hook, $args ) );
+}
+/**
+ * @param array  $args        Query.
+ * @param string $return_format Format.
+ * @return array<int, mixed>
+ */
+function as_get_scheduled_actions( $args = array(), $return_format = 'objects' ): array {
+	return array( $args, $return_format );
+}
+/**
+ * @param string $hook Hook.
+ * @param array  $args Arguments.
+ */
+function as_unschedule_all_actions( $hook, $args = array() ): void {
+}
