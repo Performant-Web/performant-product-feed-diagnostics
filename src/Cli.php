@@ -8,6 +8,11 @@
 namespace Performant\ProductFeedDiagnostics;
 
 use Performant\ProductFeedDiagnostics\Core\Events;
+use Performant\ProductFeedDiagnostics\Core\Jobs;
+use Performant\ProductFeedDiagnostics\Core\Lock;
+use Performant\ProductFeedDiagnostics\Jobs\Batch;
+use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
+use Performant\ProductFeedDiagnostics\Jobs\Run;
 use WP_CLI;
 
 /**
@@ -62,15 +67,20 @@ final class Cli {
 	}
 
 	/**
-	 * Checks one product and its variations now.
+	 * Checks every published product, or one product and its variations, now.
+	 *
+	 * Without --product it runs a whole check in this process, with a progress bar. It exits 0 when it ended
+	 * (also at the item cap), and 1 when it could not start, was cancelled, stopped, or a product could not be checked.
+	 * Problems found do not change the exit code. It lists what the plugin could read, not what Google decides.
 	 *
 	 * ## OPTIONS
 	 *
-	 * --product=<id>
-	 * : The product to check.
+	 * [--product=<id>]
+	 * : Check only this product.
 	 *
 	 * ## EXAMPLES
 	 *
+	 *     wp performant-feed check
 	 *     wp performant-feed check --product=123
 	 *
 	 * @param array<int, string>   $args  Positional arguments.
@@ -79,6 +89,10 @@ final class Cli {
 	public function check( $args, $assoc ): void {
 		unset( $args );
 		self::prepare();
+		if ( ! isset( $assoc['product'] ) ) {
+			self::run();
+			return;
+		}
 		$id = (int) self::product_arg( $assoc );
 		if ( ! $id ) {
 			self::usage( __( 'Use --product=<id>, a positive number.', 'performant-product-feed-diagnostics' ) );
@@ -109,6 +123,81 @@ final class Cli {
 		$variations = Catalogue::VARIABLE === $kind ? count( Catalogue::variation_ids( $id ) ) : 0;
 		/* translators: 1: a product ID, 2: a number of variations */
 		WP_CLI::success( sprintf( _n( 'Checked product #%1$d and %2$d variation.', 'Checked product #%1$d and %2$d variations.', $variations, 'performant-product-feed-diagnostics' ), $id, $variations ) );
+	}
+
+	/**
+	 * A whole run in this process: it takes the lock, drives every batch itself and queues none (F6, F1 steps 1 and 8).
+	 */
+	private static function run(): void {
+		$token = null;
+		if ( 'resumed' === CheckJob::revive( true ) ) {
+			$token = CheckJob::take_cli_token();
+		} elseif ( 202 === CheckJob::start( false )['status'] ) {
+			$token = CheckJob::take_cli_token();
+		}
+		$run = null !== $token ? Run::read() : null;
+		if ( null === $token || null === $run ) {
+			if ( null !== $token ) {
+				Lock::release( CheckJob::JOB, $token );
+			}
+			WP_CLI::error( __( 'A check is already running.', 'performant-product-feed-diagnostics' ) );
+			return;
+		}
+		$id = (string) $run['id'];
+		Jobs::remove( CheckJob::HOOK, array( $id ) );
+		$bar = \WP_CLI\Utils\make_progress_bar( __( 'Checking products', 'performant-product-feed-diagnostics' ), (int) $run['total'] );
+		$bar->tick( (int) $run['done'] );
+		$seen = (int) $run['done'];
+		try {
+			do {
+				if ( ! Lock::renew( CheckJob::JOB, $token ) ) {
+					$outcome = 'lost';
+					break;
+				}
+				$outcome = ( new Batch() )->run( $id, $token, false );
+				$done    = (int) ( Run::read()['done'] ?? $seen );
+				if ( $done > $seen ) {
+					$bar->tick( $done - $seen );
+					$seen = $done;
+				}
+			} while ( 'more' === $outcome );
+		} finally {
+			Lock::release( CheckJob::JOB, $token );
+		}
+		$bar->finish();
+		self::ending( $outcome );
+	}
+
+	/**
+	 * Say how the run ended, with the texts the screen shows (F6 exit codes).
+	 *
+	 * @param string $outcome ended, gone or lost.
+	 */
+	private static function ending( string $outcome ): void {
+		if ( 'lost' === $outcome ) {
+			WP_CLI::error( __( 'The check stopped: another process took over its lock.', 'performant-product-feed-diagnostics' ) );
+		}
+		$last    = get_option( Run::LAST, array() );
+		$last    = is_array( $last ) ? $last : array();
+		$stopped = (string) ( $last['stopped'] ?? '' );
+		if ( 'gone' === $outcome || 'cancelled' === $stopped ) {
+			WP_CLI::error( __( 'The check was cancelled.', 'performant-product-feed-diagnostics' ) );
+		}
+		if ( 'error' === $stopped ) {
+			/* translators: %s: the reason */
+			WP_CLI::error( sprintf( __( 'The check stopped: %s', 'performant-product-feed-diagnostics' ), (string) ( $last['message'] ?? '' ) ) );
+		}
+		$done = (int) ( $last['done'] ?? 0 );
+		if ( 'cap' === $stopped ) {
+			WP_CLI::warning( Status::cap_text( $done, (int) ( $last['total'] ?? 0 ) ) );
+		}
+		$summary = Status::finished( $last, $done )['text'];
+		$failed  = Status::failed( $last );
+		if ( null !== $failed ) {
+			WP_CLI::line( $summary );
+			WP_CLI::error( $failed['text'] );
+		}
+		WP_CLI::success( $summary );
 	}
 
 	/**

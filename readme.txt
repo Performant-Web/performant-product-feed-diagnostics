@@ -37,11 +37,11 @@ Each rule links to the Google help page that describes it, so you can read Googl
 
 = Can I use it from the command line? =
 
-Yes. `wp performant-feed list` prints the problems found (`--level=error|warning`, `--rule=<rule>`, `--product=<id>`, `--format=table|json|csv`). `wp performant-feed check --product=<id>` checks one product and all its variations now. An unknown option value or a product that can't be checked exits with code 2.
+Yes. `wp performant-feed list` prints the problems found (`--level=error|warning`, `--rule=<rule>`, `--product=<id>`, `--format=table|json|csv`). `wp performant-feed check --product=<id>` checks one product and all its variations now. `wp performant-feed check` with no option runs a whole check in the shell, with a progress bar; it exits 1 if it could not start, was cancelled, stopped, or a product could not be checked. An unknown option value or a product that can't be checked exits with code 2.
 
 == Changelog ==
 
 = 0.1.0 =
 * In development.
-* WP-CLI: `wp performant-feed list` and `wp performant-feed check --product=<id>`.
+* WP-CLI: `wp performant-feed list`, `wp performant-feed check` (a whole run in the shell) and `check --product=<id>`.
 * A product or variation that is trashed, deleted or unpublished loses its checked rows at once.

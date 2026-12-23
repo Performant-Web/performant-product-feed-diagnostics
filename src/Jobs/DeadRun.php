@@ -24,6 +24,15 @@ final class DeadRun {
 	private static $cli_token = null;
 
 	/**
+	 * Keep a token for the CLI, which releases the lock itself.
+	 *
+	 * @param string $token The lock's token.
+	 */
+	public static function keep_cli_token( string $token ): void {
+		self::$cli_token = $token;
+	}
+
+	/**
 	 * Take over the token revive( true ) kept; the CLI releases the lock itself.
 	 */
 	public static function take_cli_token(): ?string {

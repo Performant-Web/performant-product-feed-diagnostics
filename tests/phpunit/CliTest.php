@@ -8,7 +8,11 @@
 namespace Performant\ProductFeedDiagnostics\Tests;
 
 use Performant\ProductFeedDiagnostics\Cli;
+use Performant\ProductFeedDiagnostics\Core\Jobs;
+use Performant\ProductFeedDiagnostics\Core\Lock;
 use Performant\ProductFeedDiagnostics\Items;
+use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
+use Performant\ProductFeedDiagnostics\Jobs\Run;
 use Performant\ProductFeedDiagnostics\Lifecycle;
 use Performant\ProductFeedDiagnostics\Recheck;
 use WP_CLI;
@@ -173,5 +177,120 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $list );
 		$this->assertSame( 1, $check );
 		Lifecycle::install();
+	}
+
+	private function simples( int $n ): void {
+		for ( $i = 0; $i < $n; $i++ ) {
+			$p = new \WC_Product_Simple();
+			$p->set_name( 'Bulk ' . $i );
+			$p->set_regular_price( '10' );
+			$p->set_status( 'publish' );
+			$p->save();
+		}
+	}
+
+	private function small_batches(): void {
+		Jobs::register( 'check', array( 'products' => 50, 'items' => 50, 'seconds' => 20 ) ); // phpcs:ignore
+	}
+
+	public function test_check_is_busy_while_a_run_exists(): void {
+		$this->assertSame( 202, CheckJob::start()['status'] );
+		$before = Run::raw();
+		$this->assertSame( 1, $this->run_cli( 'check', array() ) );
+		$this->assertSame( array( 'A check is already running.' ), WP_CLI::$errors );
+		$this->assertSame( $before, Run::raw() );
+	}
+
+	public function test_check_survives_a_throwing_product(): void {
+		$ids = array_column( $this->lab, 'product' );
+		FeedLab::throw_on( $ids[0] );
+		$this->assertSame( 1, $this->run_cli( 'check', array() ) );
+		$this->assertStringContainsString( 'could not be checked: #' . $ids[0], end( WP_CLI::$errors ) );
+		global $wpdb;
+		$this->assertGreaterThan( 0, (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Lifecycle::items_table() ) );
+		$this->assertFalse( Lock::held( 'check' ) );
+	}
+
+	public function test_nothing_can_start_or_revive_mid_run_and_cancel_stops_it(): void {
+		$this->wipe_lab();
+		$this->simples( 120 );
+		$this->small_batches();
+		add_filter( 'perffeed_max_items', static fn() => 1000 );
+		$seen = array();
+		$cb   = static function () use ( &$seen ) {
+			static $n = 0;
+			if ( 60 === ++$n ) {
+				$seen = array( CheckJob::revive(), CheckJob::start()['status'] );
+			}
+		};
+		add_action( 'perffeed_item_checked', $cb );
+		$this->assertSame( 0, $this->run_cli( 'check', array() ) );
+		remove_action( 'perffeed_item_checked', $cb );
+		$this->assertSame( array( 'none', 409 ), $seen );
+
+		$n      = 0;
+		$cancel = static function () use ( &$n ) {
+			if ( 60 === ++$n ) {
+				CheckJob::cancel();
+			}
+		};
+		add_action( 'perffeed_item_checked', $cancel );
+		$this->assertSame( 1, $this->run_cli( 'check', array() ) );
+		remove_action( 'perffeed_item_checked', $cancel );
+		$this->assertSame( 'The check was cancelled.', end( WP_CLI::$errors ) );
+		$this->assertLessThan( 70, $n );
+	}
+
+	public function test_a_long_run_queues_nothing(): void {
+		$this->wipe_lab();
+		$this->simples( 200 );
+		$this->small_batches();
+		add_filter( 'perffeed_max_items', static fn() => 1000 );
+		$pending = array();
+		$cb      = static function () use ( &$pending ) {
+			$run       = Run::read();
+			$pending[] = $run ? Jobs::pending( CheckJob::HOOK, array( (string) $run['id'] ) ) : false;
+		};
+		add_action( 'perffeed_item_checked', $cb );
+		$this->assertSame( 0, $this->run_cli( 'check', array() ) );
+		remove_action( 'perffeed_item_checked', $cb );
+		$this->assertNotContains( true, $pending );
+		$this->assertNotEmpty( WP_CLI::$successes );
+		$this->assertSame( 200, get_option( Run::LAST )['done'] );
+		$this->assertFalse( Lock::held( 'check' ) );
+	}
+
+	public function test_a_dead_run_is_taken_over(): void {
+		$this->wipe_lab();
+		$this->simples( 10 );
+		$this->assertSame( 202, CheckJob::start()['status'] );
+		$ids            = wc_get_products( array( 'limit' => -1, 'return' => 'ids', 'orderby' => 'ID', 'order' => 'ASC' ) ); // phpcs:ignore
+		$dead           = $ids[4];
+		$run            = Run::read();
+		$run['current'] = $dead;
+		Run::write( $run );
+		Jobs::remove( CheckJob::HOOK, array( (string) $run['id'] ) );
+		$checked = array();
+		$cb      = static function ( $id ) use ( &$checked ) {
+			$checked[] = $id;
+		};
+		add_action( 'perffeed_item_checked', $cb );
+		$this->assertSame( 1, $this->run_cli( 'check', array() ) );
+		remove_action( 'perffeed_item_checked', $cb );
+		$this->assertStringContainsString( '#' . $dead, end( WP_CLI::$errors ) );
+		$this->assertSame( array_reverse( array_slice( $ids, 0, 4 ) ), $checked );
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( (string) $run['id'] ) ) );
+		$this->assertNull( Run::read() );
+	}
+
+	public function test_the_cap_gives_a_warning_and_exit_0(): void {
+		add_filter( 'perffeed_max_items', static fn() => 5 );
+		$this->assertSame( 0, $this->run_cli( 'check', array() ) );
+		$this->assertStringContainsString( 'the check stops at 5 items', WP_CLI::$warnings[0] );
+	}
+
+	private function wipe_lab(): void {
+		FeedLab::reset();
+		$this->lab = array();
 	}
 }

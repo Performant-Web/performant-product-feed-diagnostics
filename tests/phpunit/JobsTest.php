@@ -104,7 +104,7 @@ class JobsTest extends WP_UnitTestCase {
 	public function test_in_progress_is_not_pending(): void {
 		Jobs::use_runner( Jobs::AS );
 		Jobs::queue( self::HOOK, array( 1 ) );
-		$ids = as_get_scheduled_actions( array( 'hook' => self::HOOK, 'per_page' => 1 ), 'ids' ); // phpcs:ignore
+		$ids = as_get_scheduled_actions( array( 'hook' => self::HOOK, 'args' => array( 1 ), 'per_page' => 1 ), 'ids' ); // phpcs:ignore
 		\ActionScheduler::store()->log_execution( (string) $ids[0] );
 		$this->assertFalse( Jobs::pending( self::HOOK, array( 1 ) ) );
 	}
@@ -125,7 +125,7 @@ class JobsTest extends WP_UnitTestCase {
 		Lock::take( 'check' );
 		Jobs::use_runner( Jobs::AS );
 		Jobs::queue( self::HOOK, array( 1 ) );
-		$ids = as_get_scheduled_actions( array( 'hook' => self::HOOK, 'per_page' => 1 ), 'ids' ); // phpcs:ignore
+		$ids = as_get_scheduled_actions( array( 'hook' => self::HOOK, 'args' => array( 1 ), 'per_page' => 1 ), 'ids' ); // phpcs:ignore
 		\ActionScheduler::store()->log_execution( (string) $ids[0] );
 		Jobs::queue( self::HOOK, array( 2 ) );
 		Jobs::use_runner( Jobs::WP );

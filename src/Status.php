@@ -50,9 +50,7 @@ final class Status {
 			return self::line( 'amber', 'unfinished', $text );
 		}
 		if ( 'cap' === $stopped ) {
-			/* translators: 1: products checked, 2: products in total, 3: the item cap. */
-			$text = _n( '%1$d of %2$d product was checked: the check stops at %3$d items', '%1$d of %2$d products were checked: the check stops at %3$d items', $total, 'performant-product-feed-diagnostics' );
-			return self::line( 'amber', 'cap', sprintf( $text, $done, $total, Items::cap() ), __( 'Raise the cap with the `perffeed_max_items` filter.', 'performant-product-feed-diagnostics' ) );
+			return self::line( 'amber', 'cap', self::cap_text( $done, $total ), __( 'Raise the cap with the `perffeed_max_items` filter.', 'performant-product-feed-diagnostics' ) );
 		}
 		$failed = self::failed( $last );
 		if ( null !== $failed ) {
@@ -79,6 +77,18 @@ final class Status {
 	}
 
 	/**
+	 * The cap line's text.
+	 *
+	 * @param int $done  Products checked.
+	 * @param int $total Products in total.
+	 */
+	public static function cap_text( int $done, int $total ): string {
+		/* translators: 1: products checked, 2: products in total, 3: the item cap. */
+		$text = _n( '%1$d of %2$d product was checked: the check stops at %3$d items', '%1$d of %2$d products were checked: the check stops at %3$d items', $total, 'performant-product-feed-diagnostics' );
+		return sprintf( $text, $done, $total, Items::cap() );
+	}
+
+	/**
 	 * The note shown under the header.
 	 */
 	public static function note(): string {
@@ -92,7 +102,7 @@ final class Status {
 	 * @param int                  $done Products checked.
 	 * @return array{colour:string,line:string,text:string,fix:string}
 	 */
-	private static function finished( array $last, int $done ): array {
+	public static function finished( array $last, int $done ): array {
 		$counts = Items::product_counts();
 		/* translators: 1: a date and time, 2: products checked, 3: products with errors, 4: products with warnings. */
 		$text = _n( 'Last check %1$s: %2$d product checked. %3$d have errors, %4$d have warnings.', 'Last check %1$s: %2$d products checked. %3$d have errors, %4$d have warnings.', $done, 'performant-product-feed-diagnostics' );
@@ -106,7 +116,7 @@ final class Status {
 	 * @param array<string, mixed> $last The last run.
 	 * @return array{colour:string,line:string,text:string,fix:string}|null
 	 */
-	private static function failed( array $last ): ?array {
+	public static function failed( array $last ): ?array {
 		$count = (int) ( $last['failed_count'] ?? 0 );
 		if ( $count < 1 ) {
 			return null;

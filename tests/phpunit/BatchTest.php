@@ -68,7 +68,7 @@ class BatchTest extends WP_UnitTestCase {
 	 * @param string $id The run's id.
 	 */
 	private function run_batch( string $id ): string {
-		$token = Lock::take( 'check' );
+		$token = CheckJob::take_cli_token() ?? Lock::take( 'check' );
 		$this->assertNotNull( $token );
 		try {
 			return ( new Batch() )->run( $id, $token, false );

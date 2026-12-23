@@ -22,7 +22,7 @@ final class CheckJob {
 	/**
 	 * Start a run (step 1), minus the dead-run test.
 	 *
-	 * @param bool $queue Whether to queue the first batch (the CLI drives its own).
+	 * @param bool $queue Whether to queue the first batch; false keeps the lock for the CLI (take_cli_token()).
 	 * @return array{status: int, code?: string}
 	 */
 	public static function start( bool $queue = true ): array {
@@ -35,6 +35,7 @@ final class CheckJob {
 		if ( null === $token ) {
 			return $busy;
 		}
+		$keep = false;
 		try {
 			if ( null !== Run::read() ) {
 				return $busy;
@@ -70,10 +71,16 @@ final class CheckJob {
 			}
 			if ( $queue ) {
 				Jobs::queue( self::HOOK, array( $id ) );
+			} else {
+				// The CLI drives the run, so the lock stays held from the moment the run exists (F6).
+				$keep = true;
+				DeadRun::keep_cli_token( $token );
 			}
 			return array( 'status' => 202 );
 		} finally {
-			Lock::release( self::JOB, $token );
+			if ( ! $keep ) {
+				Lock::release( self::JOB, $token );
+			}
 		}
 	}
 
