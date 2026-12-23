@@ -48,6 +48,8 @@ final class Plugin {
 		);
 		add_action( CheckJob::HOOK, array( CheckJob::class, 'batch' ) );
 
+		add_action( 'rest_api_init', array( Rest::class, 'register' ) );
+
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
 		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
 
@@ -55,6 +57,13 @@ final class Plugin {
 		 * Fires once the plugin has booted.
 		 */
 		do_action( 'perffeed_loaded' );
+	}
+
+	/**
+	 * The capability every surface requires.
+	 */
+	public static function capability(): string {
+		return (string) apply_filters( 'perffeed_capability', 'manage_woocommerce' );
 	}
 
 	/**
