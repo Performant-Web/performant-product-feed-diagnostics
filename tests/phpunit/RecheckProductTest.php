@@ -128,6 +128,16 @@ class RecheckProductTest extends WP_UnitTestCase {
 		$this->assertFalse( $this->has_row( $ids[200] ) );
 	}
 
+	public function test_205_variations_write_201_rows_and_206_without_the_limit(): void {
+		list( $pid ) = $this->variable( 205 );
+		Recheck::product( $pid );
+		$this->assertSame( 201, $this->count_rows() );
+		$this->wipe();
+		$out = Recheck::product( $pid, 0, 0 );
+		$this->assertSame( 206, $this->count_rows() );
+		$this->assertFalse( $out['more'] );
+	}
+
 	public function test_disabled_variation_row_is_deleted(): void {
 		list( $pid, $ids ) = $this->variable( 2 );
 		Recheck::product( $pid );

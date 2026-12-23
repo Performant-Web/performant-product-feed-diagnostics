@@ -35,8 +35,13 @@ Yes. The action `perffeed_item_checked( int $item_id, array $problems )` runs af
 
 Each rule links to the Google help page that describes it, so you can read Google's own wording. The links open only when you click them. The plugin makes no request to Google; see External services.
 
+= Can I use it from the command line? =
+
+Yes. `wp performant-feed list` prints the problems found (`--level=error|warning`, `--rule=<rule>`, `--product=<id>`, `--format=table|json|csv`). `wp performant-feed check --product=<id>` checks one product and all its variations now. An unknown option value or a product that can't be checked exits with code 2.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* WP-CLI: `wp performant-feed list` and `wp performant-feed check --product=<id>`.
 * A product or variation that is trashed, deleted or unpublished loses its checked rows at once.

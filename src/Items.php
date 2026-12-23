@@ -332,6 +332,36 @@ final class Items {
 	}
 
 	/**
+	 * Every problem with its item and product name, for WP-CLI, in one stable order (one query).
+	 *
+	 * @param string $level   error or warning, or '' for both.
+	 * @param string $rule    A rule slug, or ''.
+	 * @param int    $product Product ID, or 0.
+	 * @return array<int, array<string, string|int>>
+	 */
+	public static function problem_rows( string $level, string $rule, int $product ): array {
+		if ( ! self::ready() ) {
+			return array();
+		}
+		global $wpdb;
+		$where = array();
+		if ( '' !== $level ) {
+			$where[] = $wpdb->prepare( 'p.level = %s', $level );
+		}
+		if ( '' !== $rule ) {
+			$where[] = $wpdb->prepare( 'p.rule = %s', $rule );
+		}
+		if ( $product > 0 ) {
+			$where[] = $wpdb->prepare( 'p.product_id = %d', $product );
+		}
+		$sql  = 'SELECT p.product_id, p.item_id, i.kind, COALESCE( po.post_title, \'\' ) AS name, p.rule, p.level, p.detail, i.checked FROM ' . Lifecycle::problems_table() . ' p INNER JOIN ' . Lifecycle::items_table() . " i ON i.item_id = p.item_id LEFT JOIN {$wpdb->posts} po ON po.ID = p.product_id";
+		$sql .= $where ? ' WHERE ' . implode( ' AND ', $where ) : '';
+		$sql .= ' ORDER BY p.product_id ASC, p.item_id ASC, p.rule ASC';
+		$rows = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our tables, every value prepared.
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
 	 * The problems of the given items, by item (one query).
 	 *
 	 * @param array<int, int|string> $item_ids Item IDs.

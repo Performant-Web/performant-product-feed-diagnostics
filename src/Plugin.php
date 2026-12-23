@@ -56,6 +56,10 @@ final class Plugin {
 			add_action( 'admin_post_' . Recheck::ACTION, array( Recheck::class, 'handle' ) );
 		}
 
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			\WP_CLI::add_command( 'performant-feed', Cli::class );
+		}
+
 		add_action( 'rest_api_init', array( Rest::class, 'register' ) );
 
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.

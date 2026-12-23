@@ -45,6 +45,8 @@ tests_add_filter(
 	}
 );
 
+require_once __DIR__ . '/../stubs/wp-cli.php';
+
 require $perffeed_tests_dir . '/includes/bootstrap.php';
 
 // get_plugin_data() for the header tests.

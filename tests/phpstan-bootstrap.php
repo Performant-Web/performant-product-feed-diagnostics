@@ -5,6 +5,8 @@
  * @package Performant\ProductFeedDiagnostics
  */
 
+require_once __DIR__ . '/stubs/wp-cli.php';
+
 define( 'WP_UNINSTALL_PLUGIN', 'performant-product-feed-diagnostics/performant-product-feed-diagnostics.php' );
 
 /*
