@@ -27,6 +27,10 @@ The plugin links to Google's help pages and to Google Merchant Center. These are
 
 Yes. The filter `perffeed_item_values( array $values, WC_Product $item )` receives the values read for one product or variation (`title`, `description`, `image`, `price`, `brand`, `gtin`, only those read for that kind of item). Return the array with your changes. Keys that were not read for that item, such as `brand` when the brand source is off, are ignored if you add them, and what you return is cleaned the same way as stored values.
 
+= For developers: can I react to each checked item, or change the row limit? =
+
+Yes. The action `perffeed_item_checked( int $item_id, array $problems )` runs after each item's result is stored; each problem has `rule`, `level` and `detail`. The filter `perffeed_max_items( int $max )` changes the most rows the plugin keeps (default 50,000).
+
 = Why do some problems link to Google's help pages? =
 
 Each rule links to the Google help page that describes it, so you can read Google's own wording. The links open only when you click them. The plugin makes no request to Google; see External services.
