@@ -7,6 +7,7 @@
 
 namespace Performant\ProductFeedDiagnostics;
 
+use Performant\ProductFeedDiagnostics\Admin\Screen;
 use Performant\ProductFeedDiagnostics\Core\Jobs;
 use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
 
@@ -47,6 +48,10 @@ final class Plugin {
 			)
 		);
 		add_action( CheckJob::HOOK, array( CheckJob::class, 'batch' ) );
+
+		if ( is_admin() ) {
+			Screen::register();
+		}
 
 		add_action( 'rest_api_init', array( Rest::class, 'register' ) );
 

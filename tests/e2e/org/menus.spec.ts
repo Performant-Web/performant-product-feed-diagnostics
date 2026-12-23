@@ -8,7 +8,7 @@ const PLUGIN = 'performant-product-feed-diagnostics/performant-product-feed-diag
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [ { key: 'admin.php?page=wc-admin → admin.php?page=perffeed', label: 'Product Feed Diagnostics' } ];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );
