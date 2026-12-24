@@ -152,7 +152,13 @@ class CatalogueTest extends WP_UnitTestCase {
 			10,
 			2
 		);
-		$custom = new PerffeedTestVariable();
+		// Load it the way a store does, so the filter above decides the class.
+		$id = $this->simple()->get_id();
+		wp_set_object_terms( $id, 'perffeed_test', 'product_type' );
+		// The save above cached the type as simple; bump the cache so the new term is read.
+		\WC_Cache_Helper::invalidate_cache_group( 'product_' . $id );
+		$custom = wc_get_product( $id );
+		$this->assertInstanceOf( PerffeedTestVariable::class, $custom );
 		$this->assertSame( 'variable', Catalogue::kind( $custom ) );
 	}
 
