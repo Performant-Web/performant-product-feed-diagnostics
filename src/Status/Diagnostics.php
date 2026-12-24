@@ -26,26 +26,27 @@ final class Diagnostics {
 	/**
 	 * The fields, in order.
 	 *
-	 * @param array{colour:string,line:string,text:string,fix:string}|null $header The status header, when the caller has it already.
+	 * @param array<string, mixed> $known What the caller has read already (the screen reads the status and the run once: keys header and run); anything missing is read here.
 	 * @return list<array{label:string,value:string}>
 	 */
-	public static function fields( ?array $header = null ): array {
+	public static function fields( array $known = array() ): array {
 		$settings = Sources::settings();
-		$run      = Run::read();
+		$run      = array_key_exists( 'run', $known ) ? $known['run'] : Run::read();
 		$fields   = array_merge( self::common(), self::woocommerce(), self::job( $run ) );
 
 		$fields[] = self::field( 'Last run', self::last_run() );
-		$kinds    = array_merge( array_fill_keys( array( 'simple', 'variable', 'variation' ), 0 ), Items::kind_counts() );
+		$counts   = Items::kind_and_rule_counts();
+		$kinds    = array_merge( array_fill_keys( array( 'simple', 'variable', 'variation' ), 0 ), $counts['kinds'] );
 		$fields[] = self::field( 'Items by kind', self::pairs( $kinds ) );
 		// The rows are the sum of the kinds, so no fourth query is spent on a count.
 		$fields[] = self::field( 'Items', Items::ready() ? array_sum( $kinds ) . ' of ' . Items::cap() : 'not created' );
-		$fields[] = self::field( 'Problems by rule', self::pairs( array_merge( array_fill_keys( Rules::slugs(), 0 ), Items::rule_counts() ) ) );
+		$fields[] = self::field( 'Problems by rule', self::pairs( array_merge( array_fill_keys( Rules::slugs(), 0 ), $counts['rules'] ) ) );
 		$fields[] = self::field( 'Brand source', self::kind_of( $settings['brand_source'] ) );
 		$fields[] = self::field( 'GTIN source', self::kind_of( $settings['gtin_source'] ) );
 		$fields[] = self::field( 'Warn about missing GTIN', $settings['warn_missing_gtin'] ? 'yes' : 'no' );
 		$fields[] = self::field( 'Keep data', $settings['keep_data'] ? 'yes' : 'no' );
 
-		$header   = $header ?? Status::header();
+		$header   = $known['header'] ?? Status::header();
 		$fields[] = self::field( 'Status', self::mask( trim( $header['colour'] . ': ' . $header['text'] . ' ' . $header['fix'] ) ) );
 		$fields[] = self::field( 'Log', self::log() );
 		return $fields;
@@ -54,11 +55,11 @@ final class Diagnostics {
 	/**
 	 * The text to copy: one "Label: value" line per field, a multi-line value indented two spaces.
 	 *
-	 * @param array{colour:string,line:string,text:string,fix:string}|null $header The status header, when the caller has it already.
+	 * @param array<string, mixed> $known What the caller has read already; see fields().
 	 */
-	public static function text( ?array $header = null ): string {
+	public static function text( array $known = array() ): string {
 		$lines = array();
-		foreach ( self::fields( $header ) as $field ) {
+		foreach ( self::fields( $known ) as $field ) {
 			$value = $field['value'];
 			if ( false !== strpos( $value, "\n" ) ) {
 				$value = "\n  " . str_replace( "\n", "\n  ", $value );

@@ -479,8 +479,8 @@ No transient, no user meta, no post meta, no file.
 | The "Check this product" link | the product's own item and 200 variations at most (201 when the link names a variation), in one request | a test with 450 variations |
 | A check batch | 50 products, 200 items or 20 seconds, whichever comes first | job runner test |
 | An idle site | no scheduled job of ours; 0 queries of ours on any request outside our screen and the product edit screen | the org pain suite; a cron-list test |
-| Our screen, 5,000 item rows with problems | 15 queries of ours or fewer (12 and the Copy diagnostics block's 3); under 300 ms server time | product fixture `tests/fixtures/items`, which inserts real product and variation posts (a name each, and the variations' attribute meta) and their rows in the two tables directly, so the Product column renders real names; one row in 100 points at a deleted product |
-| Our screen, 50,000 item rows (the cap) | 15 queries of ours or fewer; under 600 ms | the same fixture at 50,000 rows |
+| Our screen, 5,000 item rows with problems | 14 queries of ours or fewer on a single site, 16 on multisite (the screen's 12 and the Copy diagnostics block; measured, a screen that does its job, DECISIONS row 109; lead, 2026-12-24); under 300 ms server time | product fixture `tests/fixtures/items`, which inserts real product and variation posts (a name each, and the variations' attribute meta) and their rows in the two tables directly, so the Product column renders real names; one row in 100 points at a deleted product |
+| Our screen, 50,000 item rows (the cap) | 14 queries of ours or fewer on a single site, 16 on multisite; under 600 ms | the same fixture at 50,000 rows |
 | A whole run on the large fixture (2,000 products with variations, QUALITY.md §4) | finishes; every batch inside its limits; peak memory recorded | nightly |
 | Autoloaded options | one value (`perffeed_db_version`), under 100 bytes | autoload test (STANDARDS §4.3) |
 
