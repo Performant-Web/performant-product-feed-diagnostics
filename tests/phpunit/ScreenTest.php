@@ -149,6 +149,26 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'perffeed-header', $html );
 	}
 
+	/**
+	 * F1 step 8: loading the screen resumes a dead run, the same way a status request does.
+	 */
+	public function test_loading_the_screen_resumes_a_dead_run(): void {
+		\Performant\ProductFeedDiagnostics\Jobs\CheckJob::start();
+		$run = \Performant\ProductFeedDiagnostics\Jobs\Run::read();
+		$this->assertNotNull( $run, 'The check did not start.' );
+		$id = array( (string) $run['id'] );
+
+		$run['current'] = 99;
+		\Performant\ProductFeedDiagnostics\Jobs\Run::write( $run );
+		\Performant\ProductFeedDiagnostics\Core\Jobs::remove( \Performant\ProductFeedDiagnostics\Jobs\CheckJob::HOOK, $id );
+		$this->assertFalse( \Performant\ProductFeedDiagnostics\Core\Jobs::pending( \Performant\ProductFeedDiagnostics\Jobs\CheckJob::HOOK, $id ) );
+
+		Screen::load();
+
+		$this->assertTrue( \Performant\ProductFeedDiagnostics\Core\Jobs::pending( \Performant\ProductFeedDiagnostics\Jobs\CheckJob::HOOK, $id ) );
+		\Performant\ProductFeedDiagnostics\Jobs\CheckJob::cancel();
+	}
+
 	public function test_the_script_loads_on_our_screen_only(): void {
 		wp_dequeue_script( 'perffeed-screen' );
 		Screen::add_menu();
