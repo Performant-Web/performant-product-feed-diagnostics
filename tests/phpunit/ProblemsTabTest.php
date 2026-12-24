@@ -101,9 +101,63 @@ class ProblemsTabTest extends WP_UnitTestCase {
 		$this->assertSame( 4, Items::page_total( 'all', '', 0 ) );
 		$this->assertSame( Items::rule_counts()['gtin-invalid'], Items::page_total( 'all', 'gtin-invalid', 0 ) );
 		$this->assertSame( 2, Items::page_total( 'all', '', 3 ) );
-		$this->assertStringContainsString( 'perffeed-problem', $this->html( array( 'view' => 'bogus' ) ) );
 		$this->assertSame( 3, count( Items::page( 'errors', '', 0, 1 ) ) );
-		$this->assertSame( 2, substr_count( $this->html( array( 'rule' => 'gtin-invalid' ) ), 'Google&#039;s rule' ) + substr_count( $this->html( array( 'rule' => 'gtin-invalid' ) ), 'Google\'s rule' ) );
+
+		$bogus = $this->html( array( 'view' => 'bogus' ) );
+		$this->assertStringNotContainsString( 'Title longer', $bogus );
+		$this->assertSame( 3, substr_count( $bogus, 'perffeed-problem"' ) );
+		$this->assertMatchesRegularExpression( '/href="[^"]*view=errors[^"]*"[^>]*aria-current="page"/', $bogus );
+
+		$rule = $this->html(
+			array(
+				'view' => 'all',
+				'rule' => 'gtin-invalid',
+			)
+		);
+		preg_match_all( '/Product #(\d+) \(no longer exists\)/', $rule, $matches );
+		$ids = array_map( 'intval', $matches[1] );
+		sort( $ids );
+		$this->assertSame( array( 1, 3 ), $ids );
+		$this->assertSame( 2, substr_count( $rule, 'perffeed-problem"' ) );
+
+		$product = $this->html(
+			array(
+				'view'    => 'all',
+				'product' => 3,
+			)
+		);
+		preg_match_all( '/Product #(\d+) \(no longer exists\)/', $product, $matches );
+		$this->assertSame( array( '3', '3' ), $matches[1] );
+		$this->assertSame( 2, substr_count( $product, 'perffeed-problem"' ) );
+	}
+
+	public function test_pagination_links_keep_rule_product_and_view(): void {
+		$parent = self::factory()->post->create( array( 'post_type' => 'product' ) );
+		$posts  = self::factory()->post->create_many( 120, array( 'post_type' => 'product' ) );
+		foreach ( $posts as $id ) {
+			Items::write( $id, $parent, 'variation', array( $this->problem( 'price-missing', 'error', '' ) ), '2026-01-02 03:04:05' );
+		}
+		// WP_List_Table builds the page links from the request URI, so the request must carry the filters.
+		$server                 = $_SERVER;
+		$_SERVER['HTTP_HOST']   = 'example.org';
+		$_SERVER['REQUEST_URI'] = '/wp-admin/admin.php?page=perffeed&tab=problems&view=errors&rule=price-missing&product=' . $parent;
+		$html                   = $this->html(
+			array(
+				'view'    => 'errors',
+				'rule'    => 'price-missing',
+				'product' => $parent,
+			)
+		);
+		$_SERVER                = $server;
+
+		$this->assertSame( 50, substr_count( $html, 'perffeed-problem"' ) );
+		preg_match_all( '/href=["\']([^"\']*paged=2[^"\']*)["\']/', $html, $links );
+		$this->assertNotEmpty( $links[1] );
+		foreach ( $links[1] as $link ) {
+			$this->assertStringContainsString( 'rule=price-missing', $link );
+			$this->assertStringContainsString( 'product=' . $parent, $link );
+			$this->assertStringContainsString( 'view=errors', $link );
+		}
 	}
 
 	public function test_deleted_product_row_has_no_link(): void {
