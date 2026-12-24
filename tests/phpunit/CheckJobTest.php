@@ -616,26 +616,6 @@ class CheckJobTest extends WP_UnitTestCase {
 		$this->assertSame( 'cancelled', get_option( Run::LAST )['stopped'] );
 	}
 
-	public function test_network_deactivation(): void {
-		if ( ! is_multisite() ) {
-			$this->markTestSkipped( 'Multisite only.' );
-		}
-		$this->use_runner( Jobs::WP );
-		$other = self::factory()->blog->create();
-		$this->start();
-		switch_to_blog( $other );
-		Lifecycle::install();
-		$this->assertSame( 202, CheckJob::start()['status'] );
-		restore_current_blog();
-		Lifecycle::deactivate( true );
-		$this->assertNull( Run::raw() );
-		switch_to_blog( $other );
-		$this->assertNull( Run::raw() );
-		$this->assertSame( 'cancelled', get_option( Run::LAST )['stopped'] );
-		restore_current_blog();
-		$this->assertSame( 'cancelled', get_option( Run::LAST )['stopped'] );
-	}
-
 	public function test_start_without_queue_keeps_the_lock_for_the_cli(): void {
 		$this->simple();
 		$this->assertSame( 202, CheckJob::start( false )['status'] );

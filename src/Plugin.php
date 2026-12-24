@@ -33,7 +33,22 @@ final class Plugin {
 		}
 		self::$booted = true;
 
+		// Deactivation and a new site's tables must work whatever else is loaded.
 		Lifecycle::register();
+
+		self::wire( class_exists( 'WooCommerce', false ) );
+	}
+
+	/**
+	 * Everything else, when WooCommerce is loaded. Without it the site has no menu, no tables and no hooks
+	 * beyond the requirement check (SPEC §11).
+	 *
+	 * @param bool $woocommerce Whether WooCommerce is loaded on this site.
+	 */
+	public static function wire( bool $woocommerce ): void {
+		if ( ! $woocommerce ) {
+			return;
+		}
 
 		// Only wp-admin and WP-CLI change products in a way that leaves rows behind (SPEC §9, F1).
 		if ( Recheck::applies() ) {

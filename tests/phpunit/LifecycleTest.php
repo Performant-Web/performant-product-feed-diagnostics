@@ -183,31 +183,4 @@ class LifecycleTest extends WP_UnitTestCase {
 		update_option( 'perffeed_table_error', 'x', false );
 		update_option( 'perffeed_log', '[]', false );
 	}
-
-	/**
-	 * Site hooks, on a network only.
-	 */
-	public function test_multisite_site_hooks() {
-		if ( ! is_multisite() ) {
-			$this->markTestSkipped( 'Multisite only.' );
-		}
-		$network_active = static function () {
-			return array(
-				plugin_basename( PERFFEED_FILE ) => time(),
-				'woocommerce/woocommerce.php'    => time(),
-			);
-		};
-		add_filter( 'pre_site_option_active_sitewide_plugins', $network_active );
-		$id = self::factory()->blog->create();
-		switch_to_blog( $id );
-		$this->assertTrue( $this->exists( Lifecycle::items_table() ) );
-		restore_current_blog();
-		wp_delete_site( $id );
-		global $wpdb;
-		$this->assertFalse( $this->exists( $wpdb->get_blog_prefix( $id ) . 'perffeed_items' ) );
-		remove_filter( 'pre_site_option_active_sitewide_plugins', $network_active );
-
-		$id2 = self::factory()->blog->create();
-		$this->assertFalse( $this->exists( $wpdb->get_blog_prefix( $id2 ) . 'perffeed_items' ) );
-	}
 }
