@@ -19,9 +19,6 @@ class ScreenTest extends WP_UnitTestCase {
 
 	public function set_up(): void {
 		parent::set_up();
-		if ( ! class_exists( 'WC_Product_Simple' ) ) {
-			$this->markTestSkipped( 'WooCommerce is not active.' );
-		}
 		global $submenu, $_wp_submenu_nopriv, $admin_page_hooks, $_registered_pages;
 		unset( $submenu['woocommerce'], $_wp_submenu_nopriv['woocommerce'] );
 		delete_option( Run::LAST );

@@ -26,9 +26,6 @@ class BatchTest extends WP_UnitTestCase {
 
 	public function set_up(): void {
 		parent::set_up();
-		if ( ! class_exists( 'WC_Product_Simple' ) ) {
-			$this->markTestSkipped( 'WooCommerce is not active.' );
-		}
 		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
 		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
 		$this->wipe();
@@ -106,5 +103,13 @@ class BatchTest extends WP_UnitTestCase {
 		Run::cancel();
 		$this->assertSame( 'gone', $this->run_batch( $id ) );
 		$this->assertSame( 0, $this->rows() );
+
+		// A stale id must not touch a newer run: the id check, not the missing run, is what stops it.
+		$this->assertSame( 202, CheckJob::start( false )['status'] );
+		$newer = (string) Run::read()['id'];
+		$this->assertNotSame( $id, $newer );
+		$this->assertSame( 'gone', $this->run_batch( $id ) );
+		$this->assertSame( 0, $this->rows() );
+		$this->assertSame( $newer, (string) Run::read()['id'] );
 	}
 }

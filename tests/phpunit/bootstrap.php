@@ -20,7 +20,7 @@ define( 'WP_TESTS_PHPUNIT_POLYFILLS_PATH', dirname( __DIR__, 2 ) . '/vendor/yoas
 
 require_once $perffeed_tests_dir . '/includes/functions.php';
 
-// WooCommerce, when the site has it (bin/dev up with WOOCOMMERCE=on); its tests skip without it.
+// WooCommerce is required (SPEC §11). It is loaded here if present; the check after the WordPress bootstrap fails the run if not.
 $perffeed_woocommerce = dirname( __DIR__, 3 ) . '/woocommerce/woocommerce.php';
 
 tests_add_filter(
@@ -48,6 +48,12 @@ tests_add_filter(
 require_once __DIR__ . '/../stubs/wp-cli.php';
 
 require $perffeed_tests_dir . '/includes/bootstrap.php';
+
+// A missing WooCommerce must fail the run, not skip its tests: CI installs it on every leg.
+if ( ! class_exists( 'WooCommerce' ) ) {
+	fwrite( STDERR, "WooCommerce is not loaded, and the PHPUnit suite needs it (SPEC §11). Start the dev site with WOOCOMMERCE=on (bin/dev up).\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite, WordPress.Security.EscapeOutput.OutputNotEscaped
+	exit( 1 );
+}
 
 // get_plugin_data() for the header tests.
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
