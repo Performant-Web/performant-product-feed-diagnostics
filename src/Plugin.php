@@ -11,6 +11,7 @@ use Performant\ProductFeedDiagnostics\Admin\ProductBox;
 use Performant\ProductFeedDiagnostics\Admin\Screen;
 use Performant\ProductFeedDiagnostics\Core\Jobs;
 use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
+use Performant\ProductFeedDiagnostics\Status\Diagnostics;
 
 /**
  * Wires the components together on plugins_loaded. Components are added as they're built (SPEC §9, ROADMAP).
@@ -67,6 +68,7 @@ final class Plugin {
 
 		if ( is_admin() ) {
 			Screen::register();
+			add_filter( 'debug_information', array( Diagnostics::class, 'site_health' ) );
 			add_action( 'add_meta_boxes_product', array( ProductBox::class, 'add' ) );
 			add_action( 'admin_post_' . Recheck::ACTION, array( Recheck::class, 'handle' ) );
 		}

@@ -401,7 +401,7 @@ REST, under `performant-feed/v1`, all `manage_woocommerce` with the REST nonce. 
 
 ## 9. Design
 
-- **Components** (16, one job each; CORE excluded): `Catalogue` (which products and variations are items, and of which kind), `Items` (reads and writes of the two tables, the cap, the counts), `Values` (an item's values), `Sources` (the brand and GTIN sources: validate, read, say when one is unavailable), `ImageFacts` (an image's stored facts), `Gtin` (clean and verify), `Rules` (the 15 rules: slug, group, level, kinds, texts, Google's link, guide link), `Checker` (values to problems), `Jobs\CheckJob` (the check run on CORE C5), `Recheck` (one product or one item, on save or from the link; the hooks that delete rows), `Admin\Screen` (the three tabs and the foot), `Admin\ProductBox` (the box), `Rest` (the routes), `Status` (the status header, Site Health info, the diagnostics block's content), `Cli`, `Lifecycle` (activation, migrations, per-site tables, uninstall).
+- **Components** (16, one job each; CORE excluded): `Catalogue` (which products and variations are items, and of which kind), `Items` (reads and writes of the two tables, the cap, the counts), `Values` (an item's values), `Sources` (the brand and GTIN sources: validate, read, say when one is unavailable), `ImageFacts` (an image's stored facts), `Gtin` (clean and verify), `Rules` (the 15 rules: slug, group, level, kinds, texts, Google's link, guide link), `Checker` (values to problems), `Jobs\CheckJob` (the check run on CORE C5), `Recheck` (one product or one item, on save or from the link; the hooks that delete rows), `Admin\Screen` (the three tabs and the foot), `Admin\ProductBox` (the box), `Rest` (the routes), `Status` (the status header, Site Health info, the diagnostics block's content; diagnostics in `src/Status/Diagnostics.php`), `Cli`, `Lifecycle` (activation, migrations, per-site tables, uninstall).
 - **CORE:** C1 (with the WooCommerce version check and the HPOS and block-checkout declarations), C2, C3, C4, C5, C6, C8, C12. C7 is not used: the plugin's code makes no HTTP request (Must never 2). C5 queues each batch through Action Scheduler or `wp_schedule_single_event()` and never calls `spawn_cron()` or an HTTP function itself; the loopback either runner makes to start its work is the runner's own. How CORE reaches this repo is settled when the repo is created; it is our own code under this plugin's namespace.
 - **No dependency.** No runtime library. Images are never opened: only WordPress's stored metadata and the file's size are read.
 - **Table** `{prefix}perffeed_items`, cap 50,000 rows (`perffeed_max_items`; at the cap the run stops, F1; a re-check by hand never adds a product that has no row while the table is at the cap, F4):
@@ -460,7 +460,7 @@ No transient, no user meta, no post meta, no file.
 | `src/Admin/Screen.php`, `src/Admin/ProblemsTab.php`, `src/Admin/RulesTab.php`, `src/Admin/SourcesTab.php` | F5, F3 | administrator, shop manager, subscriber (refused) |
 | `src/Admin/ProductBox.php` | F4 | shop manager, a user who can only edit products |
 | `src/Rest.php` | F1, F3, F5 | administrator, subscriber and logged-out (refused) |
-| `src/Status.php` | F5, F1, F3 (the header conditions) | administrator |
+| `src/Status.php`, `src/Status/Diagnostics.php` | F5, F1, F3 (the header conditions; the diagnostics block) | administrator |
 | `src/Cli.php` | F6 | shell user |
 | `src/Lifecycle.php` | §14 | administrator, network administrator |
 
@@ -479,8 +479,8 @@ No transient, no user meta, no post meta, no file.
 | The "Check this product" link | the product's own item and 200 variations at most (201 when the link names a variation), in one request | a test with 450 variations |
 | A check batch | 50 products, 200 items or 20 seconds, whichever comes first | job runner test |
 | An idle site | no scheduled job of ours; 0 queries of ours on any request outside our screen and the product edit screen | the org pain suite; a cron-list test |
-| Our screen, 5,000 item rows with problems | 12 queries of ours or fewer; under 300 ms server time | product fixture `tests/fixtures/items`, which inserts real product and variation posts (a name each, and the variations' attribute meta) and their rows in the two tables directly, so the Product column renders real names; one row in 100 points at a deleted product |
-| Our screen, 50,000 item rows (the cap) | 12 queries of ours or fewer; under 600 ms | the same fixture at 50,000 rows |
+| Our screen, 5,000 item rows with problems | 15 queries of ours or fewer (12 and the Copy diagnostics block's 3); under 300 ms server time | product fixture `tests/fixtures/items`, which inserts real product and variation posts (a name each, and the variations' attribute meta) and their rows in the two tables directly, so the Product column renders real names; one row in 100 points at a deleted product |
+| Our screen, 50,000 item rows (the cap) | 15 queries of ours or fewer; under 600 ms | the same fixture at 50,000 rows |
 | A whole run on the large fixture (2,000 products with variations, QUALITY.md §4) | finishes; every batch inside its limits; peak memory recorded | nightly |
 | Autoloaded options | one value (`perffeed_db_version`), under 100 bytes | autoload test (STANDARDS §4.3) |
 

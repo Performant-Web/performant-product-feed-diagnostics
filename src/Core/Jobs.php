@@ -156,7 +156,14 @@ final class Jobs {
 	}
 
 	/**
-	 * Which runner is in use.
+	 * Which runner is in use: AS or WP.
+	 */
+	public static function runner(): string {
+		return self::uses_action_scheduler() ? self::AS : self::WP;
+	}
+
+	/**
+	 * Whether Action Scheduler is the runner.
 	 */
 	private static function uses_action_scheduler(): bool {
 		if ( null !== self::$runner ) {

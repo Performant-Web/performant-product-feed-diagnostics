@@ -12,6 +12,7 @@ use Performant\ProductFeedDiagnostics\Jobs\Run;
 use Performant\ProductFeedDiagnostics\Lifecycle;
 use Performant\ProductFeedDiagnostics\Plugin;
 use Performant\ProductFeedDiagnostics\Status;
+use Performant\ProductFeedDiagnostics\Status\Diagnostics;
 
 /**
  * The shell: the menu entry, the status header, the note, Check now with progress, and Cancel.
@@ -108,6 +109,7 @@ final class Screen {
 			self::controls();
 			self::tabs();
 			SourcesTab::foot();
+			self::diagnostics( $header );
 		}
 		echo '</div>';
 	}
@@ -189,5 +191,17 @@ final class Screen {
 			esc_html__( 'Cancel', 'performant-product-feed-diagnostics' )
 		);
 		echo '</p>';
+	}
+
+	/**
+	 * The Copy diagnostics block: a textarea to select all, no script.
+	 *
+	 * @param array{colour:string,line:string,text:string,fix:string} $header The status header already read.
+	 */
+	private static function diagnostics( array $header ): void {
+		echo '<h2>' . esc_html__( 'Copy diagnostics', 'performant-product-feed-diagnostics' ) . '</h2>';
+		echo '<p><label for="perffeed-diagnostics">' . esc_html__( 'Diagnostics for support requests', 'performant-product-feed-diagnostics' ) . '</label></p>';
+		echo '<textarea id="perffeed-diagnostics" class="large-text code" rows="20" readonly>' . esc_textarea( Diagnostics::text( $header ) ) . '</textarea>';
+		echo '<p>' . esc_html__( 'Select all the text in the box, copy it, and paste it into your support request.', 'performant-product-feed-diagnostics' ) . '</p>';
 	}
 }
