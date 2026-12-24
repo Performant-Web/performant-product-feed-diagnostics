@@ -132,6 +132,11 @@ class SourcesTabTest extends WP_UnitTestCase {
 		update_site_option( 'perffeed_cleaned', 1 );
 		$html = $this->screen( 'sources' );
 		delete_site_option( 'perffeed_cleaned' );
+		// The red line must be there, so a render that shows nothing at all cannot pass this test.
+		$this->assertStringContainsString( 'data-line="cleaned"', $html );
+		$this->assertStringContainsString( 'removed from the network', $html );
+		$this->assertStringNotContainsString( 'id="perffeed-foot"', $html );
 		$this->assertStringNotContainsString( 'Keep data when', $html );
+		$this->assertStringNotContainsString( 'name="brand_source"', $html );
 	}
 }
