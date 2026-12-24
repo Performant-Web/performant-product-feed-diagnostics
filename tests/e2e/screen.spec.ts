@@ -20,8 +20,11 @@ test( 'Check now runs a check and shows the green line', async ( { admin, page, 
 	// Drive the run the way WP-Cron would, while the page polls.
 	await expect( async () => {
 		await page.request.get( '/wp-cron.php?doing_wp_cron' );
-		await expect( page.locator( '#perffeed-header.notice-success' ) ).toBeVisible( { timeout: 4000 } );
+		await expect( page.locator( '#perffeed-progress' ) ).toBeHidden( { timeout: 4000 } );
 	} ).toPass( { timeout: 60000 } );
+	// The header keeps the last run's line while a run is in progress (SPEC §8 F5), and an earlier spec leaves
+	// one: it is the new run's only once the page has reloaded and the progress is gone.
+	await expect( page.locator( '#perffeed-header.notice-success' ) ).toBeVisible();
 	await expect( page.locator( '#perffeed-header' ) ).toContainText( /Last check .*: \d+ products checked\./ );
 	expect( errors ).toEqual( [] );
 } );
