@@ -82,12 +82,13 @@ class ValuesTest extends WP_UnitTestCase {
 	/**
 	 * Make a variation of a new variable product.
 	 *
-	 * @param array<string, mixed> $props Setters to call.
+	 * @param array<string, mixed> $props       Setters to call.
+	 * @param string               $parent_gtin GTIN of the parent. WooCommerce refuses a repeated GTIN, so only one test sets it.
 	 */
-	private function variation( array $props = array() ): WC_Product_Variation {
+	private function variation( array $props = array(), string $parent_gtin = '' ): WC_Product_Variation {
 		$parent = new WC_Product_Variable();
 		$parent->set_name( 'Parent' );
-		$parent->set_global_unique_id( (string) wp_rand( 1000000000000, 9999999999999 ) );
+		$parent->set_global_unique_id( $parent_gtin );
 		$parent->save();
 		$variation = new WC_Product_Variation();
 		$variation->set_parent_id( $parent->get_id() );
@@ -169,7 +170,9 @@ class ValuesTest extends WP_UnitTestCase {
 	 * GTIN is the item's own.
 	 */
 	public function test_gtin(): void {
-		$variation = $this->variation();
+		$variation = $this->variation( array(), '4006381333931' );
+		$parent    = wc_get_product( $variation->get_parent_id() );
+		$this->assertSame( '4006381333931', $parent->get_global_unique_id( 'edit' ) );
 		$this->assertSame( '', Values::for( $variation, 'variation' )['gtin'] );
 		$product = $this->simple( array( 'global_unique_id' => '-' ) );
 		$this->assertSame( '', Values::for( $product, 'simple' )['gtin'] );
