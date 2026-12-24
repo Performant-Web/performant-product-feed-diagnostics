@@ -31,9 +31,6 @@ class FeedLabTest extends WP_UnitTestCase {
 	 */
 	public function set_up(): void {
 		parent::set_up();
-		if ( ! class_exists( 'WC_Product_Simple' ) ) {
-			$this->markTestSkipped( 'WooCommerce is not active.' );
-		}
 		$this->lab = FeedLab::build();
 	}
 

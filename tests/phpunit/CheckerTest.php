@@ -65,9 +65,6 @@ class CheckerTest extends WP_UnitTestCase {
 	 * Every lab case gives exactly its expected problems.
 	 */
 	public function test_lab_cases(): void {
-		if ( ! class_exists( 'WC_Product_Simple' ) ) {
-			$this->markTestSkipped( 'WooCommerce is not active.' );
-		}
 		$lab = FeedLab::build();
 		foreach ( FeedLab::EXPECTED as $case => $expected ) {
 			if ( null === $expected ) {
