@@ -18,7 +18,8 @@ require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 require_once dirname( __DIR__ ) . '/fixtures/items/ItemsFixture.php';
 
 /**
- * 15 queries of ours or fewer at 5,000 and at 50,000 rows; the time is reported, not asserted.
+ * 14 queries of ours or fewer on a single site and 16 on multisite, at 5,000 and at 50,000 rows;
+ * the time is reported, not asserted. The numbers are the lead's (2026-12-24, SPEC §10).
  */
 class ScreenBudgetTest extends WP_UnitTestCase {
 
@@ -115,9 +116,6 @@ class ScreenBudgetTest extends WP_UnitTestCase {
 				return $sql;
 			}
 		);
-		wp_get_theme()->get( 'Name' ); // A real admin request has read the theme and the active plugins already.
-		wp_get_active_and_valid_plugins();
-		is_multisite() && wp_get_active_network_plugins();
 		$start = microtime( true );
 		ob_start();
 		Screen::render();
@@ -125,7 +123,8 @@ class ScreenBudgetTest extends WP_UnitTestCase {
 		$ms   = ( microtime( true ) - $start ) * 1000;
 		remove_all_filters( 'query' );
 		fwrite( STDERR, sprintf( "screen %d rows, %s: %.0f ms\n", $rows, $label, $ms ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		$this->assertLessThanOrEqual( 15, count( $queries ), implode( "\n", $queries ) );
+		$budget = is_multisite() ? 16 : 14;
+		$this->assertLessThanOrEqual( $budget, count( $queries ), implode( "\n", $queries ) );
 		return $html;
 	}
 }

@@ -258,7 +258,34 @@ final class Items {
 	}
 
 	/**
-	 * Rows per kind (one query).
+	 * Rows per kind and problems per rule, in one query (the Copy diagnostics block; SPEC §10 budget).
+	 *
+	 * @return array{kinds: array<string,int>, rules: array<string,int>}
+	 */
+	public static function kind_and_rule_counts(): array {
+		$counts = array(
+			'kinds' => array(),
+			'rules' => array(),
+		);
+		if ( ! self::ready() ) {
+			return $counts;
+		}
+		global $wpdb;
+		$items = Lifecycle::items_table();
+		$probs = Lifecycle::problems_table();
+		$rows  = $wpdb->get_results( "SELECT 'kind' AS t, kind AS k, COUNT(*) AS n FROM {$items} GROUP BY kind UNION ALL SELECT 'rule', rule, COUNT(*) FROM {$probs} GROUP BY rule", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our tables, named by Lifecycle; one query for both counts.
+		foreach ( (array) $rows as $row ) {
+			if ( 'kind' === $row['t'] ) {
+				$counts['kinds'][ $row['k'] ] = (int) $row['n'];
+			} else {
+				$counts['rules'][ $row['k'] ] = (int) $row['n'];
+			}
+		}
+		return $counts;
+	}
+
+	/**
+	 * Items by kind; one query.
 	 *
 	 * @return array<string,int>
 	 */

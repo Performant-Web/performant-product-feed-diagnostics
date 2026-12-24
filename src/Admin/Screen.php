@@ -85,6 +85,7 @@ final class Screen {
 	 */
 	public static function render(): void {
 		$header  = Status::header();
+		$run     = Run::read(); // Read once here and shared with the controls and the diagnostics block (SPEC §10 budget).
 		$classes = array(
 			'red'   => 'notice-error',
 			'amber' => 'notice-warning',
@@ -106,10 +107,10 @@ final class Screen {
 			if ( '' !== $note ) {
 				echo '<p class="perffeed-note">' . esc_html( $note ) . '</p>';
 			}
-			self::controls();
+			self::controls( $run );
 			self::tabs();
 			SourcesTab::foot();
-			self::diagnostics( $header );
+			self::diagnostics( $header, $run );
 		}
 		echo '</div>';
 	}
@@ -160,9 +161,10 @@ final class Screen {
 
 	/**
 	 * The progress line and the buttons; one of Check now and Cancel is hidden.
+	 *
+	 * @param array<string, mixed>|null $run The run, read once by render().
 	 */
-	private static function controls(): void {
-		$run     = Run::read();
+	private static function controls( ?array $run ): void {
 		$running = null !== $run;
 		$total   = (int) ( $run['total'] ?? 0 );
 		$done    = min( (int) ( $run['done'] ?? 0 ), $total );
@@ -197,11 +199,16 @@ final class Screen {
 	 * The Copy diagnostics block: a textarea to select all, no script.
 	 *
 	 * @param array{colour:string,line:string,text:string,fix:string} $header The status header already read.
+	 * @param array<string, mixed>|null                               $run    The run already read.
 	 */
-	private static function diagnostics( array $header ): void {
+	private static function diagnostics( array $header, ?array $run ): void {
 		echo '<h2>' . esc_html__( 'Copy diagnostics', 'performant-product-feed-diagnostics' ) . '</h2>';
 		echo '<p><label for="perffeed-diagnostics">' . esc_html__( 'Diagnostics for support requests', 'performant-product-feed-diagnostics' ) . '</label></p>';
-		echo '<textarea id="perffeed-diagnostics" class="large-text code" rows="20" readonly>' . esc_textarea( Diagnostics::text( $header ) ) . '</textarea>';
+		$known = array(
+			'header' => $header,
+			'run'    => $run,
+		);
+		echo '<textarea id="perffeed-diagnostics" class="large-text code" rows="20" readonly>' . esc_textarea( Diagnostics::text( $known ) ) . '</textarea>';
 		echo '<p>' . esc_html__( 'Select all the text in the box, copy it, and paste it into your support request.', 'performant-product-feed-diagnostics' ) . '</p>';
 	}
 }
