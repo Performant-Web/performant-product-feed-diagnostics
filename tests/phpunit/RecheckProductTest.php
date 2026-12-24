@@ -17,7 +17,7 @@ use WC_Product_Variation;
 use WP_UnitTestCase;
 
 /**
- * The by-hand check of one product.
+ * The by-hand check of one product: Recheck::product() and the link's handler. The delete hooks are in RecheckTest.
  */
 class RecheckProductTest extends WP_UnitTestCase {
 
@@ -186,19 +186,36 @@ class RecheckProductTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $this->count_rows() );
 	}
 
+	/**
+	 * The link must write rows and nothing else: no HTTP request and no queued check.
+	 * Logs in as an administrator so the handler reaches Recheck::product().
+	 */
 	public function test_no_http_and_no_queue(): void {
+		$this->user( 'administrator' );
 		$requests = 0;
 		add_filter(
 			'pre_http_request',
-			static function ( $pre ) use ( &$requests ) {
+			static function () use ( &$requests ) {
 				++$requests;
-				return $pre;
+				return array(
+					'response' => array(
+						'code'    => 200,
+						'message' => 'OK',
+					),
+					'body'     => '',
+					'headers'  => array(),
+				);
 			}
 		);
 		list( $pid ) = $this->variable( 3 );
-		$this->run_handler( $pid, 0, true );
+		$r           = $this->run_handler( $pid, 0, true );
+		$this->assertSame( 'redirect', $r[0] );
+		$this->assertSame( 4, $this->count_rows() );
 		$this->assertSame( 0, $requests );
-		$this->assertFalse( \Performant\ProductFeedDiagnostics\Core\Jobs::pending( CheckJob::HOOK, array( 'x' ) ) );
+		$this->assertSame(
+			array(),
+			as_get_scheduled_actions( array( 'hook' => CheckJob::HOOK, 'status' => 'pending' ), 'ids' ) // phpcs:ignore
+		);
 	}
 
 	// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test doubles.
