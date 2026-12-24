@@ -65,6 +65,8 @@ class ItemsTest extends WP_UnitTestCase {
 	}
 
 	private function track(): void {
+		// On a network the perffeed_cleaned site option costs one query once per request (SPEC §11); read it first.
+		Lifecycle::cleaned();
 		$this->queries = array();
 		add_filter(
 			'query',

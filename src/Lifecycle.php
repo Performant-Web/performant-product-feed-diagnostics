@@ -20,6 +20,7 @@ final class Lifecycle {
 	const VERSION_OPT  = 'perffeed_db_version';
 	const ERROR_OPT    = 'perffeed_table_error';
 	const SETTINGS_OPT = 'perffeed_settings';
+	const CLEANED_OPT  = 'perffeed_cleaned';
 
 	/**
 	 * Hook the multisite site events.
@@ -51,6 +52,9 @@ final class Lifecycle {
 	 * @param bool $network_wide Whether activated for the whole network.
 	 */
 	public static function activate( $network_wide = false ): void {
+		if ( is_multisite() ) {
+			delete_site_option( self::CLEANED_OPT );
+		}
 		if ( $network_wide ) {
 			return;
 		}
@@ -135,6 +139,9 @@ final class Lifecycle {
 	 * @return string Empty on success or when nothing was needed, otherwise the error.
 	 */
 	public static function ensure(): string {
+		if ( self::cleaned() ) {
+			return __( "This plugin's data was removed from the network.", 'performant-product-feed-diagnostics' );
+		}
 		if ( (int) get_option( self::VERSION_OPT, 0 ) >= self::DB_VERSION ) {
 			return '';
 		}
@@ -149,6 +156,9 @@ final class Lifecycle {
 	public static function on_initialize_site( $site ): void {
 		if ( ! function_exists( 'is_plugin_active_for_network' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		if ( self::cleaned() ) {
+			return;
 		}
 		if ( ! is_plugin_active_for_network( plugin_basename( PERFFEED_FILE ) ) || ! is_plugin_active_for_network( 'woocommerce/woocommerce.php' ) ) {
 			return;
@@ -167,6 +177,56 @@ final class Lifecycle {
 		switch_to_blog( (int) $site->blog_id );
 		self::drop_tables();
 		restore_current_blog();
+	}
+
+	/**
+	 * Whether `wp performant-feed cleanup --network` removed the network's data (SPEC §14). One query once per request.
+	 */
+	public static function cleaned(): bool {
+		return is_multisite() && (bool) get_site_option( self::CLEANED_OPT );
+	}
+
+	/**
+	 * Remove the data from every site, 100 at a time, as uninstall does, then set perffeed_cleaned (SPEC §14).
+	 *
+	 * @param callable|null $tick Called once per site.
+	 * @return array{sites: int, kept: int} The sites walked, and those that kept their data.
+	 */
+	public static function cleanup_network( ?callable $tick = null ): array {
+		$sites  = 0;
+		$kept   = 0;
+		$offset = 0;
+		$more   = true;
+		while ( $more ) {
+			$ids = get_sites(
+				array(
+					'fields'  => 'ids',
+					'number'  => 100,
+					'offset'  => $offset,
+					'orderby' => 'id',
+				)
+			);
+			foreach ( $ids as $id ) {
+				switch_to_blog( (int) $id );
+				CheckJob::cancel();
+				$raw      = get_option( self::SETTINGS_OPT, '' );
+				$settings = is_string( $raw ) ? json_decode( $raw, true ) : null;
+				$kept    += is_array( $settings ) && ! empty( $settings['keep_data'] ) ? 1 : 0;
+				self::uninstall();
+				restore_current_blog();
+				++$sites;
+				if ( null !== $tick ) {
+					call_user_func( $tick );
+				}
+			}
+			$offset += 100;
+			$more    = 100 === count( $ids );
+		}
+		update_site_option( self::CLEANED_OPT, time() );
+		return array(
+			'sites' => $sites,
+			'kept'  => $kept,
+		);
 	}
 
 	/**

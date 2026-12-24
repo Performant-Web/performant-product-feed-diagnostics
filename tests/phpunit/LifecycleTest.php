@@ -98,6 +98,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		global $wpdb;
 		Lifecycle::install();
 		get_option( 'perffeed_db_version' );
+		Lifecycle::cleaned(); // On a network: one query once per request (SPEC §11).
 		$before = $wpdb->num_queries;
 		$this->assertSame( '', Lifecycle::ensure() );
 		$this->assertSame( $before, $wpdb->num_queries );
