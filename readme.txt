@@ -91,3 +91,4 @@ Run `wp performant-feed cleanup --network`, then delete the plugin. It removes t
 * In development.
 * WP-CLI: `wp performant-feed list`, `wp performant-feed check` (a whole run in the shell) and `check --product=<id>`.
 * A product or variation that is trashed, deleted or unpublished loses its checked rows at once.
+* The Problems tab lists each product or variation with a problem, with its Errors, Warnings and All views, filters by rule and product, and paging.
