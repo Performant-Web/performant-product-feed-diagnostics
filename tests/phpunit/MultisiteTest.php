@@ -115,6 +115,12 @@ class MultisiteTest extends WP_UnitTestCase {
 		switch_to_blog( $id );
 		$this->assertFalse( $this->exists( $items ) );
 
+		// Plugin registers these hooks only in wp-admin, so the test sets the screen and registers them itself.
+		set_current_screen( 'edit-product' );
+		Recheck::register();
+		$this->assertNotFalse( has_action( 'transition_post_status', array( Recheck::class, 'on_transition' ) ) );
+		$this->assertNotFalse( has_action( 'before_delete_post', array( Recheck::class, 'on_delete' ) ) );
+
 		$product = $this->product();
 		wp_trash_post( $product );
 		wp_delete_post( $product, true );
