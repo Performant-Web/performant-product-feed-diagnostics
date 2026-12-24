@@ -207,7 +207,20 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $this->run_cli( 'check', array() ) );
 		$this->assertStringContainsString( 'could not be checked: #' . $ids[0], end( WP_CLI::$errors ) );
 		global $wpdb;
-		$this->assertGreaterThan( 0, (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Lifecycle::items_table() ) );
+		// Catalogue skips drafts, groups and password-protected products, so those have no rows. Other products in the DB are not the lab's.
+		$expected = array();
+		$lab_ids  = array();
+		foreach ( $this->lab as $case => $data ) {
+			$lab_ids[] = $data['product'];
+			if ( ! in_array( $case, array( 'draft', 'grouped', 'password' ), true ) && $data['product'] !== $ids[0] ) {
+				$expected[] = $data['product'];
+			}
+		}
+		sort( $expected );
+		$written = array_map( 'intval', $wpdb->get_col( 'SELECT DISTINCT product_id FROM ' . Lifecycle::items_table() ) );
+		$written = array_values( array_intersect( $written, $lab_ids ) );
+		sort( $written );
+		$this->assertSame( $expected, $written );
 		$this->assertFalse( Lock::held( 'check' ) );
 	}
 
@@ -245,6 +258,8 @@ class CliTest extends WP_UnitTestCase {
 		$this->wipe_lab();
 		$this->simples( 200 );
 		$this->small_batches();
+		// Batches queued by earlier tests stay in the store; clear them so the end-of-run check sees only this run.
+		as_unschedule_all_actions( CheckJob::HOOK );
 		add_filter( 'perffeed_max_items', static fn() => 1000 );
 		$pending = array();
 		$cb      = static function () use ( &$pending ) {
@@ -255,6 +270,7 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $this->run_cli( 'check', array() ) );
 		remove_action( 'perffeed_item_checked', $cb );
 		$this->assertNotContains( true, $pending );
+		$this->assertSame( array(), as_get_scheduled_actions( array( 'hook' => CheckJob::HOOK, 'status' => \ActionScheduler_Store::STATUS_PENDING ), 'ids' ) ); // phpcs:ignore
 		$this->assertNotEmpty( WP_CLI::$successes );
 		$this->assertSame( 200, get_option( Run::LAST )['done'] );
 		$this->assertFalse( Lock::held( 'check' ) );
