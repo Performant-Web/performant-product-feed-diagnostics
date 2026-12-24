@@ -248,7 +248,9 @@ class CheckJobTest extends WP_UnitTestCase {
 		Jobs::register( 'check', array( 'products' => 50, 'items' => 200, 'seconds' => 9999 ) ); // phpcs:ignore
 		$id = $this->start();
 
+		$batches = 0;
 		CheckJob::batch( $id );
+		++$batches;
 		$run = Run::read();
 		$this->assertSame( 200, $run['items'] );
 		$this->assertSame(
@@ -260,13 +262,42 @@ class CheckJobTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( 0, $run['current'] );
 		$this->assertSame( 0, $run['done'] );
+		$this->assertTrue( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
 
+		Jobs::remove( CheckJob::HOOK, array( $id ) );
 		CheckJob::batch( $id );
+		++$batches;
 		$run = Run::read();
 		$this->assertSame( 400, $run['items'] );
 		$this->assertSame( $vars[398], $run['resume']['variation'] );
+		$this->assertSame( 0, $run['current'] );
+		$this->assertSame( 0, $run['done'] );
+		$this->assertTrue( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
 
+		// The run as batch 3's walk leaves it, read when the sweep's first query is about to run.
+		$seen = null;
+		add_filter(
+			'query',
+			static function ( $sql ) use ( &$seen ) {
+				if ( null === $seen && str_contains( $sql, 'SELECT item_id FROM ' . Lifecycle::items_table() . ' WHERE checked' ) ) {
+					$seen = Run::read();
+				}
+				return $sql;
+			}
+		);
+		Jobs::remove( CheckJob::HOOK, array( $id ) );
 		CheckJob::batch( $id );
+		++$batches;
+		$this->assertIsArray( $seen );
+		$this->assertSame( 451, $seen['items'] );
+		$this->assertNull( $seen['resume'] );
+		$this->assertSame( 0, $seen['current'] );
+		$this->assertSame( 1, $seen['done'] );
+		$this->assertSame( $pid, $seen['after'] );
+		$this->assertSame( 'sweep', $seen['phase'] );
+
+		$this->assertSame( 3, $batches );
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
 		$this->assertNull( Run::raw() );
 		$last = get_option( Run::LAST );
 		$this->assertSame( 451, $last['items'] );
@@ -331,20 +362,40 @@ class CheckJobTest extends WP_UnitTestCase {
 			$rows[] = "({$i}, {$i}, 'simple', 0, 0, '2020-01-01 00:00:00')";
 		}
 		$wpdb->query( "INSERT INTO {$items} (item_id, product_id, kind, errors, warnings, checked) VALUES " . implode( ',', $rows ) );
-		$sizes = array();
+		$chunks = array();
 		add_filter(
 			'query',
-			static function ( $sql ) use ( &$sizes, $items ) {
-				if ( preg_match( "/^SELECT item_id FROM {$items} WHERE checked/", $sql ) ) {
-					$sizes[] = $sql;
+			static function ( $sql ) use ( &$chunks, $items, $wpdb ) {
+				if ( str_starts_with( $sql, "SELECT item_id FROM {$items} WHERE checked" ) ) {
+					$chunks[] = array(
+						'left'  => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$items}" ),
+						'swept' => Run::read()['swept'],
+					);
 				}
 				return $sql;
 			}
 		);
 		$this->drive( $this->start() );
+		// Each chunk begins with the rows and the count the earlier chunks left: 1,000, 1,000 and 500 deleted.
+		$this->assertSame(
+			array(
+				array(
+					'left'  => 2500,
+					'swept' => 0,
+				),
+				array(
+					'left'  => 1500,
+					'swept' => 1000,
+				),
+				array(
+					'left'  => 500,
+					'swept' => 2000,
+				),
+			),
+			$chunks
+		);
 		$this->assertSame( 0, $this->rows() );
-		$this->assertSame( 3, count( $sizes ) );
-		$this->assertSame( 2500, get_option( Run::LAST )['done'] + 2500 );
+		$this->assertSame( 0, get_option( Run::LAST )['done'] );
 	}
 
 	/**
@@ -399,9 +450,11 @@ class CheckJobTest extends WP_UnitTestCase {
 	 */
 	public function test_a_failing_write_ends_with_error( string $runner ): void {
 		$this->use_runner( $runner );
-		$ids = array( $this->simple(), $this->simple(), $this->simple() );
-		$id  = $this->start();
-		$n   = 0;
+		$this->simple();
+		$this->simple();
+		$this->simple();
+		$id = $this->start();
+		$n  = 0;
 		add_filter(
 			'query',
 			static function ( $sql ) use ( &$n ) {
@@ -494,6 +547,40 @@ class CheckJobTest extends WP_UnitTestCase {
 	 * @param string $runner The runner.
 	 * @dataProvider runners
 	 */
+	public function test_real_cancel_during_a_batch( string $runner ): void {
+		$this->use_runner( $runner );
+		$this->variable( 4 );
+		$id     = $this->start();
+		$called = 0;
+		add_action(
+			'perffeed_item_checked',
+			static function () use ( &$called ) {
+				if ( 1 === ++$called ) {
+					CheckJob::cancel();
+				}
+			}
+		);
+		CheckJob::batch( $id );
+		$this->assertGreaterThanOrEqual( 1, $called );
+		// The product's remaining items are written (parent and 4 variations), then the next run write stops the batch.
+		$this->assertSame( 5, $this->rows() );
+		$this->assertCount( 5, $this->checked );
+		$this->assertNull( Run::raw() );
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
+		$this->assertFalse( Lock::held( 'check' ) );
+		$last = get_option( Run::LAST );
+		$this->assertSame( 'cancelled', $last['stopped'] );
+		$this->assertSame( 0, $last['done'] );
+		$runs = array_filter( Events::recent( 50 ), static fn( $e ) => 'run' === $e['kind'] );
+		$this->assertCount( 1, $runs );
+	}
+
+	/**
+	 * A run on each runner.
+	 *
+	 * @param string $runner The runner.
+	 * @dataProvider runners
+	 */
 	public function test_cancel( string $runner ): void {
 		$this->use_runner( $runner );
 		CheckJob::cancel();
@@ -508,6 +595,27 @@ class CheckJobTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A run whose process died in the third product's turn (SPEC F1: P5 > P4 > P3 > P2 > P1, the walk takes P5 first).
+	 *
+	 * Batch 1 really checks P5 and P4; the death is then written as the dying process leaves it.
+	 *
+	 * @param int $p3 The third product's ID.
+	 * @return string The run's id.
+	 */
+	private function die_in_p3( int $p3 ): string {
+		Jobs::register( 'check', array( 'products' => 2, 'items' => 200, 'seconds' => 9999 ) ); // phpcs:ignore
+		$id = $this->start();
+		CheckJob::batch( $id );
+		Jobs::remove( CheckJob::HOOK, array( $id ) );
+		$this->poke( array( 'current' => $p3 ) );
+		$token = Lock::take( 'check' );
+		$this->assertNotNull( $token );
+		$this->expire_lock();
+		Jobs::register( 'check', array( 'products' => 50, 'items' => 200, 'seconds' => 20 ) ); // phpcs:ignore
+		return $id;
+	}
+
+	/**
 	 * A run on each runner.
 	 *
 	 * @param string $runner The runner.
@@ -515,32 +623,53 @@ class CheckJobTest extends WP_UnitTestCase {
 	 */
 	public function test_a_run_that_died_in_a_product( string $runner ): void {
 		$this->use_runner( $runner );
-		$p  = array( $this->simple(), $this->simple(), $this->simple(), $this->simple() );
-		$id = $this->start();
-		Jobs::remove( CheckJob::HOOK, array( $id ) );
-		$this->poke(
-			array(
-				'current' => $p[2],
-				'done'    => 1,
-				'after'   => $p[3],
-			)
-		);
-		$token = Lock::take( 'check' );
-		$this->assertSame( 'none', CheckJob::revive() );
-		Lock::release( 'check', (string) $token );
+		$p   = array( $this->simple(), $this->simple(), $this->simple(), $this->simple(), $this->simple() );
+		$p5  = $p[4];
+		$p4  = $p[3];
+		$p3  = $p[2];
+		$id  = $this->die_in_p3( $p3 );
+		$run = Run::read();
+		$this->assertSame( $p3, $run['current'] );
+		$this->assertSame( 2, $run['done'] );
+		$this->assertSame( $p4, $run['after'] );
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
+		$this->assertSame( 2, $this->rows() );
+
 		$this->assertSame( 'resumed', CheckJob::revive() );
 		$run = Run::read();
-		$this->assertSame( array( $p[2] ), $run['failed']['ids'] );
-		$this->assertSame( 2, $run['done'] );
-		$this->assertSame( $p[2], $run['after'] );
+		$this->assertSame( array( $p3 ), $run['failed']['ids'] );
+		$this->assertSame( 1, $run['failed']['count'] );
+		$this->assertSame( 3, $run['done'] );
+		$this->assertSame( $p3, $run['after'] );
 		$this->assertSame( 0, $run['current'] );
 		$this->assertTrue( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
-		$this->assertSame( 1, count( array_filter( Events::recent( 50 ), static fn( $e ) => 'died' === ( $e['result'] ?? '' ) ) ) );
+		$died = array_values( array_filter( Events::recent( 50 ), static fn( $e ) => 'died' === ( $e['result'] ?? '' ) ) );
+		$this->assertCount( 1, $died );
+		$this->assertSame( $p3, $died[0]['product_id'] );
 		$this->assertFalse( Lock::held( 'check' ) );
 		$this->assertSame( 'none', CheckJob::revive() );
+
 		$this->drive( $id );
-		$this->assertSame( 4, get_option( Run::LAST )['done'] );
-		$this->assertSame( 2, $this->rows() );
+		$last = get_option( Run::LAST );
+		$this->assertSame( 5, $last['done'] );
+		$this->assertSame( array( $p3 ), $last['failed_ids'] );
+		$this->assertSame( 1, $last['failed_count'] );
+		$this->assertSame( 4, $this->rows() );
+		$this->assertSame( 0, $this->rows( "item_id = {$p3}" ) );
+		$this->assertSame( 2, $this->rows( "item_id IN ({$p5},{$p4})" ) );
+
+		// A second run through the same crash records P3 once in that run, not more.
+		$id = $this->die_in_p3( $p3 );
+		$this->assertSame( 'resumed', CheckJob::revive() );
+		$this->assertSame( 'none', CheckJob::revive() );
+		$this->drive( $id );
+		$last = get_option( Run::LAST );
+		$this->assertSame( 5, $last['done'] );
+		$this->assertSame( array( $p3 ), $last['failed_ids'] );
+		$this->assertSame( 1, $last['failed_count'] );
+		$this->assertSame( 4, $this->rows() );
+		$died = array_filter( Events::recent( 50 ), static fn( $e ) => 'died' === ( $e['result'] ?? '' ) );
+		$this->assertCount( 2, $died );
 	}
 
 	/**

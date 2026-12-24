@@ -7,6 +7,7 @@
 
 namespace Performant\ProductFeedDiagnostics\Tests;
 
+use Performant\ProductFeedDiagnostics\Jobs\Run;
 use Performant\ProductFeedDiagnostics\Lifecycle;
 use WP_UnitTestCase;
 
@@ -182,5 +183,27 @@ class LifecycleTest extends WP_UnitTestCase {
 		update_option( 'perffeed_last_run', 'x', false );
 		update_option( 'perffeed_table_error', 'x', false );
 		update_option( 'perffeed_log', '[]', false );
+	}
+
+	public function test_deactivation_cancels_a_run_in_progress() {
+		Lifecycle::install();
+		$this->assertTrue(
+			Run::create(
+				array(
+					'id'      => 'run-1',
+					'started' => gmdate( 'Y-m-d H:i:s' ),
+					'total'   => 3,
+					'done'    => 1,
+					'items'   => 1,
+					'failed'  => array(
+						'count' => 0,
+						'ids'   => array(),
+					),
+				)
+			)
+		);
+		Lifecycle::deactivate();
+		$this->assertNull( Run::raw() );
+		$this->assertSame( 'cancelled', get_option( 'perffeed_last_run' )['stopped'] );
 	}
 }
