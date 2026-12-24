@@ -16,7 +16,7 @@ use WC_Product_Variation;
 use WP_UnitTestCase;
 
 /**
- * Covers SPEC §9 Recheck (its delete hooks) and F1.
+ * Covers SPEC §9 Recheck (its delete hooks) and F1. The by-hand check and its link are in RecheckProductTest.
  */
 class RecheckTest extends WP_UnitTestCase {
 
