@@ -75,7 +75,7 @@ class FeedLab {
 		'gtin-check-digit'           => array( 'product' => array( array( 'gtin-invalid', self::E, 'check-digit' ) ) ),
 		'gtin-length'                => array( 'product' => array( array( 'gtin-invalid', self::E, 'length' ) ) ),
 		'gtin-isbn10'                => array( 'product' => array( array( 'gtin-invalid', self::E, 'length' ) ) ),
-		'gtin-format'                => array( 'product' => array( array( 'gtin-invalid', self::E, 'format' ) ) ),
+		'gtin-format'                => array( 'product' => array( array( 'gtin-invalid', self::E, 'length' ) ) ),
 		'gtin-dash'                  => array( 'product' => array( array( 'gtin-missing', self::W, '' ) ) ),
 		'gtin-empty'                 => array( 'product' => array( array( 'gtin-missing', self::W, '' ) ) ),
 		'everything-missing'         => array(

@@ -72,8 +72,9 @@ class FeedLabTest extends WP_UnitTestCase {
 	public function test_stored_facts(): void {
 		$this->assertSame( '', get_post( $this->lab['title-missing']['product'] )->post_title );
 		$this->assertStringContainsString( '&amp;', wc_get_product( $this->lab['title-entity']['product'] )->get_name( 'edit' ) );
-		// The stored value. WooCommerce's getter strips letters on read (set_global_unique_id), so it gives '123'.
+		// The raw meta is what the lab stores; WooCommerce's getter gives '123' for it, and that is what the core source reads.
 		$this->assertSame( 'ABC123', get_post_meta( $this->lab['gtin-format']['product'], '_global_unique_id', true ) );
+		$this->assertSame( '123', wc_get_product( $this->lab['gtin-format']['product'] )->get_global_unique_id( 'edit' ) );
 
 		$file = get_attached_file( (int) get_post_thumbnail_id( $this->lab['image-499']['product'] ) );
 		$this->assertFileExists( $file );

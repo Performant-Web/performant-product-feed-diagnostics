@@ -75,6 +75,13 @@ class GtinTest extends WP_UnitTestCase {
 		$this->assertSame( '4006381333931', Gtin::clean( "4006\t381333931\n" ) );
 	}
 
+	/**
+	 * SPEC §8 F2: a letter in a GTIN is a format error, not a length error.
+	 */
+	public function test_abc123_is_a_format_error(): void {
+		$this->assertSame( Gtin::FORMAT, Gtin::verify( Gtin::clean( 'ABC123' ) ) );
+	}
+
 	public function test_other_characters_are_kept(): void {
 		$this->assertSame( 'ABC123', Gtin::clean( 'ABC123' ) );
 	}

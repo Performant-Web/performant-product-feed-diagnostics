@@ -7,6 +7,7 @@
 
 namespace Performant\ProductFeedDiagnostics\Tests;
 
+use Performant\ProductFeedDiagnostics\Checker;
 use Performant\ProductFeedDiagnostics\Sources;
 use WC_Product_Simple;
 use WC_Product_Variable;
@@ -102,6 +103,18 @@ class SourcesTest extends WP_UnitTestCase {
 		$product->save();
 		$this->assertSame( 'Acme', Sources::brand( $product ) );
 		$this->assertSame( '4006381333931', Sources::gtin( $product ) );
+	}
+
+	/**
+	 * A letter in a meta GTIN reaches Checker as a format error.
+	 */
+	public function test_meta_gtin_with_letters_is_a_format_error(): void {
+		$this->store( array( 'gtin_source' => 'meta:_lab_gtin' ) );
+		$product = $this->simple();
+		$product->update_meta_data( '_lab_gtin', 'ABC123' );
+		$product->save();
+		$this->assertSame( 'ABC123', Sources::gtin( $product ) );
+		$this->assertSame( 'format', Checker::check( array( 'gtin' => Sources::gtin( $product ) ), true )[0]['detail'] );
 	}
 
 	/**

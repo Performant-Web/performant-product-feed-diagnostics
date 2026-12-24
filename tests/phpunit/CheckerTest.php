@@ -70,9 +70,7 @@ class CheckerTest extends WP_UnitTestCase {
 		}
 		$lab = FeedLab::build();
 		foreach ( FeedLab::EXPECTED as $case => $expected ) {
-			// 'gtin-format' is skipped: WooCommerce's getter strips letters from the stored 'ABC123' and
-			// Sources::gtin() reads the getter, so the item's value is '123' (see FeedLabTest::test_stored_facts).
-			if ( null === $expected || 'gtin-format' === $case ) {
+			if ( null === $expected ) {
 				continue;
 			}
 			$product = wc_get_product( $lab[ $case ]['product'] );
@@ -154,6 +152,7 @@ class CheckerTest extends WP_UnitTestCase {
 		$this->assertSame( 'gtin-missing', end( $all )['rule'] );
 		$this->assertCount( 5, Checker::check( $empty, false ) );
 		$this->assertSame( array( array( 'gtin-invalid', 'length' ) ), $this->rules( array( 'gtin' => '123' ), false ) );
+		$this->assertSame( array( array( 'gtin-invalid', 'format' ) ), $this->rules( array( 'gtin' => 'ABC123' ) ) );
 		$this->assertSame( array(), $this->rules( array( 'title' => 'Fine title' ) ) );
 	}
 
