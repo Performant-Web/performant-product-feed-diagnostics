@@ -11,7 +11,24 @@ Checks every WooCommerce product against Google's product data rules and shows e
 
 == Description ==
 
-Performant Product Feed Diagnostics is in development and not yet released.
+Performant Product Feed Diagnostics answers one question for a WooCommerce store: which of my products will Google refuse, and what do I change? It reads each published product and each variation the way a product feed starts from it, and compares it with the product data rules Google publishes. Each problem it finds is shown with its field, its fix and a link to Google's help page, on the plugin's screen and on the product's own edit screen. Saving a product checks it again at once.
+
+The 15 rules are grouped as follows:
+
+* Title: missing, too long, or all capitals.
+* Description: missing or too long.
+* Image: missing, in a format Google doesn't accept, smaller than 500 × 500 pixels, or too large for Google. Google enforces the 500 × 500 minimum for every product from 31 January 2027.
+* Price: missing.
+* Brand: missing, a placeholder, or longer than 70 characters.
+* GTIN: missing, or not valid.
+
+Each variation of a variable product is checked as its own item. Brand and GTIN are read from where the store keeps them: WooCommerce's Brands, an attribute, a custom field, or WooCommerce's GTIN field. The Sources tab says which, and a rule whose source is off or unavailable is shown as Not checked, with the reason.
+
+Results are on WooCommerce → Product Feed Diagnostics, in three tabs: Problems, Rules and Sources. The box on each product's edit screen shows that product's problems.
+
+The plugin does not make or send a product feed, does not connect to Google or to anyone else, and does not change a product. It works beside whichever feed or sync plugin the store uses, and names none of them.
+
+This compares your products with the rules Google publishes. Google decides in Merchant Center what it accepts, and can refuse a product for reasons that can't be seen here.
 
 == External services ==
 
@@ -22,6 +39,30 @@ A check run is queued on WooCommerce's Action Scheduler or on WordPress's WP-Cro
 The plugin links to Google's help pages and to Google Merchant Center. These are ordinary links. They open only when you click them, and the plugin loads nothing from them.
 
 == Frequently Asked Questions ==
+
+= Will this tell me whether Google approved my products? =
+
+No. The plugin checks your products against the rules Google publishes and shows what it finds. It does not say whether Google has approved, accepted or will accept a product. Google decides that in Merchant Center, and can refuse a product for reasons that can't be seen here.
+
+= Why does a rule say Not checked? =
+
+The rule needs a value from a source that is switched off or no longer exists, so the plugin leaves that rule out rather than guess. The Rules tab gives the reason. For example, if WooCommerce's Brands are switched off, brand is not checked until you choose another source on the Sources tab.
+
+= Where does it read brand and GTIN from? =
+
+On the Sources tab you choose where each one is kept: for brand, WooCommerce's Brands, an attribute, or a custom field; for GTIN, WooCommerce's "GTIN, UPC, EAN, or ISBN" field or a custom field. The Sources tab also has the option to warn about products without a GTIN.
+
+= The check is waiting for WordPress to start its next step =
+
+The status line at the top of the screen shows this when a batch has not started for more than 5 minutes. It usually means WP-Cron is switched off, or the site blocks requests to itself. The check is not lost. You can press Cancel and run `wp performant-feed check` from the command line instead.
+
+= Does it slow my store down? =
+
+No. A check starts only when you press Check now or run the WP-CLI command, and it works through the products in small batches. Nothing runs on shop, cart or checkout pages, and orders are never read.
+
+= For developers: can I leave products out, or change who can see the results? =
+
+Yes. The filter `perffeed_skip_product( bool $skip, WC_Product $product )` returns true to leave a product out of the check. The capability that can see the results defaults to `manage_woocommerce`; change it with the filter `perffeed_capability`.
 
 = For developers: can I change the values that are checked? =
 
