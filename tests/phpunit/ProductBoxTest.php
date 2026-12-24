@@ -30,14 +30,42 @@ class ProductBoxTest extends WP_UnitTestCase {
 		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
 		Lifecycle::install();
 		$this->wipe();
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->reset_meta_boxes();
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin );
+		// The suite's roles do not carry WooCommerce's product capabilities, so grant them as RecheckProductTest does.
+		foreach ( array( 'edit_products', 'edit_others_products', 'edit_published_products' ) as $cap ) {
+			wp_get_current_user()->add_cap( $cap );
+		}
+	}
+
+	/**
+	 * Empty add_meta_box()'s registrations so one test's box cannot show in the next.
+	 */
+	private function reset_meta_boxes(): void {
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- add_meta_box() keeps its registrations in this global; tests reset it.
+		$GLOBALS['wp_meta_boxes'] = array();
 	}
 
 	public function tear_down(): void {
 		$_GET = array();
 		remove_all_filters( 'perffeed_max_items' );
+		// A test may have dropped the tables to make creation fail; put them back before the wipe.
+		Lifecycle::install();
 		$this->wipe();
+		delete_site_option( Lifecycle::CLEANED_OPT );
+		$this->reset_meta_boxes();
 		parent::tear_down();
+	}
+
+	/**
+	 * The box add() registered on the product screen, or null.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private function registered_box(): ?array {
+		global $wp_meta_boxes;
+		return $wp_meta_boxes['product']['normal']['low']['perffeed-product-box'] ?? null;
 	}
 
 	private function wipe(): void {
@@ -218,6 +246,7 @@ class ProductBoxTest extends WP_UnitTestCase {
 		$id = $this->simple();
 		set_current_screen( 'product' );
 		ProductBox::add( get_post( $id ) );
+		$this->assertNotNull( $this->registered_box(), 'add() must register the box, or this proves nothing.' );
 		$this->html( $id );
 		$this->assertFalse( wp_script_is( 'perffeed', 'enqueued' ) );
 		$this->assertFalse( wp_style_is( 'perffeed', 'enqueued' ) );
@@ -248,5 +277,73 @@ class ProductBoxTest extends WP_UnitTestCase {
 		$html = $this->html( $pid );
 		$this->assertStringContainsString( 'and 5 more', $html );
 		$this->assertStringNotContainsString( 'view=all', $html );
+	}
+
+	public function test_add_registers_the_box_in_normal_context_at_low_priority(): void {
+		$id = $this->simple();
+		set_current_screen( 'product' );
+		ProductBox::add( get_post( $id ) );
+		$box = $this->registered_box();
+		$this->assertNotNull( $box );
+		$this->assertSame( array( ProductBox::class, 'render' ), $box['callback'] );
+	}
+
+	public function test_user_who_cannot_edit_the_product_gets_no_box(): void {
+		$id          = $this->simple();
+		$contributor = self::factory()->user->create( array( 'role' => 'contributor' ) );
+		wp_set_current_user( $contributor );
+		$this->assertFalse( current_user_can( 'edit_post', $id ), 'The fixture must be a user who cannot edit the product.' );
+		set_current_screen( 'product' );
+		ProductBox::add( get_post( $id ) );
+		$this->assertNull( $this->registered_box() );
+	}
+
+	public function test_multisite_after_cleanup_gets_no_box(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'perffeed_cleaned is network-wide; this case needs multisite.' );
+		}
+		$id = $this->simple();
+		update_site_option( Lifecycle::CLEANED_OPT, 1 );
+		$this->assertTrue( current_user_can( 'edit_post', $id ), 'Without the cleanup flag the admin would get the box.' );
+		set_current_screen( 'product' );
+		ProductBox::add( get_post( $id ) );
+		$this->assertNull( $this->registered_box() );
+	}
+
+	public function test_add_with_failing_creation_renders_tables_line_and_no_items_query(): void {
+		$id = $this->simple();
+		global $wpdb;
+		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Our own tables, dropped on purpose.
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . Lifecycle::items_table() . ', ' . Lifecycle::problems_table() );
+		// phpcs:enable
+		delete_option( Lifecycle::VERSION_OPT );
+		$reject = static function ( $query ) {
+			return false !== strpos( $query, 'CREATE TABLE' ) && false !== strpos( $query, 'perffeed_problems' ) ? 'SELECT 1' : $query;
+		};
+		add_filter( 'query', $reject );
+		set_current_screen( 'product' );
+		ProductBox::add( get_post( $id ) );
+		remove_filter( 'query', $reject );
+		$box = $this->registered_box();
+		$this->assertNotNull( $box, 'add() must register the box even when creation fails.' );
+		$this->assertFalse( get_option( Lifecycle::VERSION_OPT, false ), 'The failed creation must leave the version option absent.' );
+
+		$seen   = array();
+		$record = static function ( $query ) use ( &$seen ) {
+			$seen[] = $query;
+			return $query;
+		};
+		add_filter( 'query', $record );
+		ob_start();
+		call_user_func( $box['callback'], get_post( $id ) );
+		$html = html_entity_decode( (string) ob_get_clean(), ENT_QUOTES );
+		remove_filter( 'query', $record );
+
+		$this->assertStringContainsString( 'The plugin\'s tables could not be created', $html );
+		$this->assertStringNotContainsString( 'Check this product', $html );
+		foreach ( $seen as $query ) {
+			$this->assertStringNotContainsString( 'perffeed_items', $query );
+		}
+		Lifecycle::install();
 	}
 }
