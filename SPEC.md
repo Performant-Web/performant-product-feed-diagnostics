@@ -7,7 +7,7 @@
 | Slug | `performant-product-feed-diagnostics` (free on WordPress.org when checked 2026-12-06; recheck before submission) |
 | Status | draft |
 | Category | store-operations |
-| Last updated | 2026-12-19 |
+| Last updated | 2026-12-25 |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`); WooCommerce 9.6, the first version with both fields the check reads by default: the GTIN field (added in 9.2) and Brands switched on for every store (9.6) |
 | Research | factory `research/performant-product-feed-diagnostics.md` (figures of 2026-12-06), rechecked in §4 and §16 |
 | Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
@@ -74,6 +74,7 @@ From 307 one- and two-star reviews of the category's top plugins, keyword-tagged
 | *CTX Feed:* category mapping to Google's taxonomy | not doing: v0.1 has no rule that needs a category | §7 |
 | *AdTribes:* product count per feed after each update | v0.1: products and items checked, per run | F5 |
 | *AdTribes:* live preview of feed output | not doing | Must never 4 |
+| *CTX Feed* and *AdTribes:* feed updates every 1, 6, 12 or 24 hours; hourly, twice daily or daily | **v0.2:** a check of the products on a schedule, daily or weekly, off unless the owner turns it on; it updates no feed | F8 |
 
 ## 5. Search keywords
 
@@ -109,6 +110,15 @@ On top of STANDARDS §1. Checked against §4: rule 2 means the plugin cannot sho
 | Rules tab: every rule with its count, and what the check cannot see | yes |
 | WP-CLI (table, JSON, CSV), Copy diagnostics, Site Health info | yes |
 
+**In v0.2** (each is a v0.2 item; v0.1's table above does not change):
+
+| Capability | In v0.2 |
+| --- | --- |
+| Search in the Problems tab, by a product's name or ID (F7) | **v0.2**, on the screen and in `wp performant-feed list --search` |
+| Check automatically, daily or weekly, off by default (F8) | **v0.2**, through the job runner, never on a page load |
+
+Both fit Must never 1 to 8: no outside request, no dependency, no new personal data, nothing stored but one setting.
+
 The plugin does the whole job for one store: every product checked against the published rules, each problem on its product, re-checked as products are fixed. All of it is free: no account, no card, nothing sent to us or to anyone.
 
 **Not doing (v1), and why:**
@@ -122,6 +132,8 @@ The plugin does the whole job for one store: every product checked against the p
 - **Other channels' rules** (Meta, TikTok, Pinterest): each has its own specification.
 - **Search in the Problems tab, and a column or filter in the Products list:** the tab's filters and the box on the product cover v0.1.
 - **Scheduled checks and emails:** a check runs when the owner starts one, so the plugin does nothing in the background.
+
+**What v0.2 takes from the list above:** "Search in the Problems tab" (F7), and "Scheduled checks" (F8, without emails: a message about a result would leave the site's own screens, so it is not in this version). The Products-list column and filter stay out (Must never 8); the rest of the list stays out for the reasons given in it.
 
 ## 8. User flows and acceptance criteria
 
@@ -399,6 +411,54 @@ REST, under `performant-feed/v1`, all `manage_woocommerce` with the REST nonce. 
 - [ ] Given 200 simple products, so that several batches start within the same second, when `wp performant-feed check` runs, then it runs to the end, never prints "The check was cancelled.", queues no batch, and exits 0 (every write raises `seq`, so no write is mistaken for a Cancel).
 - [ ] Given a deleted product that still has rows, when `wp performant-feed list --product=<its ID>` runs, then it lists those rows with an empty `name` and exits 0.
 
+## v0.2 flows
+
+*Everything from here to §9 is **v0.2**. It adds to v0.1 and changes none of it: with the new controls at their defaults, every v0.1 behaviour, text and budget holds. v0.2 is done when every box of F7 and F8 is ticked. v0.2 issues do not wait for the first release. Build order: F7, then F8.*
+
+**F7 Search the Problems tab (v0.2).** Code: `Search` (a search text in, product IDs out), the Problems tab of `Admin\Screen`, `Cli`. The owner of a store with thousands of items finds one product's problems by typing part of its name or its ID.
+
+- **The control:** on the Problems tab only, a search box above the table, with "Search products" and, when a search is active, "Clear search". It is a GET form to our own screen with the argument `s`; it changes nothing, so it needs no nonce, and it is shown only to users who can see the screen. It works with the views, the rule filter and the product filter: they all apply together.
+- **The text:** `s` is trimmed and cut to 100 characters; an empty text is no search. A text of digits only matches a product or variation whose ID is that number (the item with that `item_id`, and every item of the product with that `product_id`) and also products whose name contains the digits. Any other text matches products whose name contains it, in any case (`LIKE` with `$wpdb->esc_like()`; one prepared query on the product posts: post type `product`, newest ID first, 200 IDs at most). A variation is found through its product's name, since the tab shows variations beneath it; variation names are not searched.
+- **Bounds (Must never 5):** at most 200 matching products are used. When there are more, the tab says "Showing problems for the first 200 products that match. Search for more of the name to narrow it." The result is still paged 50 a page. The search never reads a product object and never writes anything.
+- **Empty states:** no product matches: "No products match "<text>"." (the text escaped, with Clear search). Products match but the view has none of their items: "No products with errors match "<text>"." (or "…warnings…", "…problems…"). Before any run, the F1 empty state.
+- **Error state:** the database query fails: the tab shows the table as if no search was made, with the line "The search could not be done." and no raw database message. A text with `%`, `_`, quotes or markup is matched as plain text and shown escaped.
+- **Permission:** the screen's (`manage_woocommerce`). A request without it is refused as for the rest of the screen, search or not.
+- **WP-CLI:** `wp performant-feed list --search=<text>` takes the same text and applies the same rules (F6). An empty `--search=` is no search.
+- **Leaves out:** searching GTINs, brands, rule details or variation names; a column or filter in the Products list (Must never 8).
+
+- [ ] Given products named "Blue Mug", "Red mug" and "Teapot", all with errors, when the search is "mug", then the Problems tab lists the items of the first two and not the third, whatever the case.
+- [ ] Given a variable product named "Shirt" whose variation has an error, when the search is "shirt", then the variation's row is listed beneath "Shirt"; when it is the variation's own name, then nothing matches.
+- [ ] Given a search of digits equal to a product's ID, then that product's items are listed, and so are products whose name contains the digits.
+- [ ] Given the search "mug" and `view=all&rule=gtin-invalid`, then only items that fail that rule and belong to a matching product are listed, 50 a page, and the page links keep `s`.
+- [ ] Given 250 products named "Mug N", all with errors, when the search is "Mug", then products from 200 matching IDs are used and the line "Showing problems for the first 200 products…" shows.
+- [ ] Given the search `50%_off"><script>`, then it is matched as plain text, no markup is output unescaped, and no error occurs.
+- [ ] Given a text of 300 characters, then 100 are used and no error occurs.
+- [ ] Given no product named "zzz", then the tab reads `No products match "zzz".`
+- [ ] Given a subscriber and a logged-out request with `s=mug`, then the screen answers 403 or redirects to login, as without `s`.
+- [ ] Given a search, then the tables, the options and the products are the same before and after (Must never 3), and on a page of the Problems tab the search adds one query (§10).
+- [ ] Given `wp performant-feed list --search=mug`, then the output has the problems of the same products as the screen.
+
+**F8 Scheduled check (v0.2).** Code: `Schedule` (queues and runs the start), `Jobs\CheckJob` (F1, unchanged), the Sources tab of `Admin\Screen`, `Rest` (`POST /settings`). A store whose products change without anyone opening our screen (imports, an editor in the Products list) can have the check run by itself, daily or weekly. It is **off by default**, so a site that does not turn it on has no scheduled job (§10).
+
+- **The control:** a fourth control on the Sources tab, "Check automatically": Off (default), Daily, Weekly. Stored as `schedule` (`off`, `daily`, `weekly`) in `perffeed_settings`. It does not change which sources are read, so unlike the three source controls it can be saved while a run is in progress. `POST /settings` takes `schedule`; any other value answers 400 `perffeed_invalid_schedule`. Saving it writes a line in the event log (CORE C6), as the other settings do.
+- **How it runs:** a scheduled start is one single job queued through CORE C5 on the plugin's existing job hook (F1, Must never 6) with the argument `start`; no new hook is registered. When it fires (the job runner's request, never a page load of ours), `Schedule` reads `schedule`: if it is `off`, it ends and queues nothing. Otherwise it first queues the next start (now plus 1 day, or 7 days), keeping at most one pending start, then tries to start a run exactly as Check now does (F1 step 1: the fresh read and the `INSERT` that fails when a run exists). When a run is already in progress, or the plugin's data was removed (`perffeed_cleaned`, §14), it starts nothing and writes "Scheduled check skipped: a check is already running." in the log. The run is the F1 run: batched, capped, cancellable, with the same status header lines.
+- **When it is queued:** when `schedule` is saved as `daily` or `weekly` (replacing any pending start; the first start is one interval later, not at once), and by each start. It is removed when `schedule` is saved as `off`, when the plugin is deactivated while C5 is loaded (when it is not, the start does nothing when it fires, as a batch does, F1 step 2), and by uninstall and `cleanup --network` (the job runner's state of ours goes, §14). A site whose data was kept still has `schedule` stored, and no pending start until the setting is saved again.
+- **What the owner sees:** under the control, "Next check: <date>" read from C5's pending lookup (one query, only on the Sources tab). When `schedule` is not `off` and no start is pending (the job runner dropped it, or the data was kept across a reinstall): "No check is scheduled. Save this setting to schedule it." The last scheduled run's result appears where every run's does (F5); a scheduled run that could not start has its log line and no screen notice (Must never 8).
+- **Empty, error and permission states:** `schedule` is `off`: the line reads "Not scheduled. Press Check now on the Problems tab to check." The job runner is not available (C5 can't queue): the save answers 500 `perffeed_cannot_schedule`, the setting is stored as `off`, and the control shows "A check can't be scheduled on this site. Use `wp performant-feed check` from the server's own scheduler." The control and the route need `manage_woocommerce`; a subscriber or a logged-out request gets 403 or 401.
+- **Leaves out:** a time of day or a custom interval; email or any message about a result (off the site, so not in this version); checking products on a schedule smaller than a run (the run is always the whole catalogue, capped as F1 says).
+
+- [ ] Given `schedule` is saved as `daily`, then exactly one start is pending, about 24 hours ahead, and no run has started; saved as `weekly`, then that one is replaced by one about 7 days ahead; saved as `off`, then none is pending.
+- [ ] Given `schedule` is `daily` and the start fires, then a run starts as Check now does, the next start is pending, and the run finishes within §10's batch limits, on Action Scheduler and on plain WP-Cron.
+- [ ] Given a run in progress when the start fires, then no second run starts, the next start is pending and the log says the start was skipped.
+- [ ] Given `schedule` is `off` when a leftover start fires, then no run starts and none is queued.
+- [ ] Given `schedule` is `daily`, when the plugin is deactivated, then no start is pending and a run in progress is cancelled as F1 step 9 says; after uninstall, no start and no `schedule` remain (unless "Keep data": then `schedule` stays and no start is pending).
+- [ ] Given `schedule` is `monthly`, then `POST /settings` answers 400 `perffeed_invalid_schedule` and stores nothing.
+- [ ] Given a run in progress, then `POST /settings` with only `schedule` is saved, while one that changes a source still answers 409 `perffeed_busy`.
+- [ ] Given `schedule` is `daily` and no start is pending, then the Sources tab reads "No check is scheduled. Save this setting to schedule it."
+- [ ] Given `schedule` is `off`, then the cron and Action Scheduler lists hold no job of ours, and no front-end request runs a callback of ours beyond the four of Must never 6.
+- [ ] Given a start that fires, then the outbound-request logger records no request from our files (Must never 2).
+
+
 ## 9. Design
 
 - **Components** (16, one job each; CORE excluded): `Catalogue` (which products and variations are items, and of which kind), `Items` (reads and writes of the two tables, the cap, the counts), `Values` (an item's values), `Sources` (the brand and GTIN sources: validate, read, say when one is unavailable), `ImageFacts` (an image's stored facts), `Gtin` (clean and verify), `Rules` (the 15 rules: slug, group, level, kinds, texts, Google's link, guide link), `Checker` (values to problems), `Jobs\CheckJob` (the check run on CORE C5), `Recheck` (one product or one item, on save or from the link; the hooks that delete rows), `Admin\Screen` (the three tabs and the foot), `Admin\ProductBox` (the box), `Rest` (the routes), `Status` (the status header, Site Health info, the diagnostics block's content; diagnostics in `src/Status/Diagnostics.php`), `Cli`, `Lifecycle` (activation, migrations, per-site tables, uninstall).
@@ -464,6 +524,13 @@ No transient, no user meta, no post meta, no file.
 | `src/Cli.php` | F6 | shell user |
 | `src/Lifecycle.php` | §14 | administrator, network administrator |
 
+**v0.2 components (2, one job each).** `Search` (v0.2: a search text in, matching product IDs out, F7) and `Schedule` (v0.2: queue, remove and run a scheduled start, F8). They add to the 16 above and change none of them.
+
+| Component (path) | Flows (§8) | Roles |
+| --- | --- | --- |
+| `src/Search.php` (v0.2) | F7 (the Problems tab and `wp performant-feed list --search`) | administrator, shop manager, shell user |
+| `src/Schedule.php` (v0.2) | F8 (Sources tab, `POST /settings`, the job hook's `start`) | administrator, shop manager, the job runner |
+
 ## 10. Performance budget
 
 "Added queries" are counted by the perf harness, active against inactive (QUALITY.md §5). Every count below is a PR gate; every time is recorded and judged nightly.
@@ -483,6 +550,10 @@ No transient, no user meta, no post meta, no file.
 | Our screen, 50,000 item rows (the cap) | 14 queries of ours or fewer on a single site, 16 on multisite; under 600 ms | the same fixture at 50,000 rows |
 | A whole run on the large fixture (2,000 products with variations, QUALITY.md §4) | finishes; every batch inside its limits; peak memory recorded | nightly |
 | Autoloaded options | one value (`perffeed_db_version`), under 100 bytes | autoload test (STANDARDS §4.3) |
+| Problems tab with a search (v0.2, F7) | one more query than the same view without a search (the product-title query): 15 or fewer on a single site, 17 on multisite; the same times as without; at most 200 product IDs used; no product object loaded | the same fixture, with a search that matches 200 products at 5,000 and at 50,000 rows |
+| Scheduled start (v0.2, F8) | does not run on a page load; when it fires in the job runner: 6 queries of ours or fewer, no HTTP request from our code, then the F1 batches within their limits | job runner test |
+| An idle site, `schedule` off (v0.2) | unchanged: no scheduled job of ours. With `schedule` on: one pending start, and nothing else | cron-list and Action Scheduler list test |
+| Saving the Sources tab with `schedule` (v0.2) | at most 8 added queries | a test on the save request |
 
 On multisite, each request in which a write path of ours or the box runs adds one query for the network option `perffeed_cleaned` (§11), on top of the counts above; the multisite suite counts it.
 
@@ -522,6 +593,8 @@ On multisite, each request in which a write path of ours or the box runs adds on
 | F6 | PHPUnit `CliTest` | columns, formats and exit codes |
 | §11 | multisite group `MultisiteTest`; conflict suite with the three feed plugins; the matrix with HPOS on and off | two sites keep separate tables and settings; a new site gets its tables, an older site on first use, a deleted site leaves nothing; a network deactivation with a run in progress on two sites (one with WooCommerce activated only on that site) leaves `perffeed_last_run.stopped` = `cancelled` and no `perffeed_run` on both; nothing of the three plugins' is touched |
 | §14 | upgrade and uninstall suites (CORE C12, C14) | the leftover scan is empty after uninstall; with "Keep data" the two tables, the settings, the log, `perffeed_db_version` and `perffeed_last_run` remain, and after a reinstall the screen shows the kept last run and migrations run from the kept schema version; after `cleanup --network`, a variation save, Quick Edit, a trash and the link on any site write nothing and raise no error |
+| F7 (v0.2) | PHPUnit `SearchTest`, `ProblemsTabTest`, `CliTest`; Playwright `screen.spec` | the F7 criteria: case, ID, variation, the 200 limit, filters together, plain-text matching, the 100-character cut, empty states, 403, read-only, the query budget, the CLI's output matching the screen |
+| F8 (v0.2) | PHPUnit `ScheduleTest`, `RestTest`, `CheckJobTest`; upgrade and uninstall suites; Playwright `sources.spec`; the cron-list test | the F8 criteria on Action Scheduler and on plain WP-Cron: one pending start at most, replaced on save, a start that fires while a run is in progress, `off` and a leftover start, deactivation, uninstall and "Keep data", 400 and 409 answers, nothing registered on the front end, no outbound request |
 
 Edge cases to test, each with its expected result: a product with two brand terms (the first by name is used); a brand of "N/A " with a trailing space (`brand-placeholder`); a GTIN with a leading or trailing space (cleaned, then tested); a product whose image attachment was deleted (`image-missing`); an image kept off the site by an offloading plugin, with dimensions in its metadata and no local file (pixel rules apply, `bytes` unknown, no file-size problem); an SVG product image (`image-format`, detail `image/svg+xml`); a variable product with no enabled variation (one `variable` item); a variable product unpublished between two batches while the walk is inside it (its rows are deleted when the next batch resumes, F1 step 3); a product type from another plugin that extends the variable product (treated as variable); a name made only of digits and symbols (no `title-caps`); a store with no products (the run finishes at once, green: "0 products checked. 0 have errors, 0 have warnings."); the job runner on Action Scheduler and on plain WP-Cron (the same results).
 
@@ -544,6 +617,9 @@ Edge cases to test, each with its expected result: a product with two brand term
 1. **WooCommerce's save hooks.** *Answered on 2026-12-23 against WooCommerce 11.4.1 (the dev image); the oldest version in the matrix is checked by the nightly run.* `woocommerce_process_product_meta` fires from `WC_Admin_Meta_Boxes::save_meta_boxes()` (`includes/admin/class-wc-admin-meta-boxes.php:272`), where WooCommerce's own callback `WC_Meta_Box_Product_Data::save` is registered at priority 10 (line 54) and calls `$product->save()` (`includes/admin/meta-boxes/class-wc-meta-box-product-data.php:451`); priority 100 runs after it. `woocommerce_save_product_variation` fires once per variation saved, after `$variation->save()` (`class-wc-meta-box-product-data.php:641`), from `WC_Meta_Box_Product_Data::save_variations()`, which the Variations panel's AJAX save calls (`includes/class-wc-ajax.php:3314`); the product's own save does not call it on the server, so the product callback only re-checks the product's own item and removes variation rows that no longer apply. `woocommerce_product_quick_edit_save` fires after Quick Edit's `$product->save()` (`includes/admin/class-wc-admin-post-types.php:544`), with the product. A disabled variation is saved with the status `private` (`class-wc-meta-box-product-data.php:579`, `variable_enabled`). A variation's `post_excerpt` holds its attribute summary (`includes/data-stores/class-wc-product-variation-data-store-cpt.php:151`, `:232`).
 2. **The names of the two default fields.** WooCommerce's release posts name the GTIN field `global_unique_id` and the option that switches Brands on or off; the taxonomy name `product_brand` comes from a reply by a WooCommerce team member under the Brands post. *The developer confirms the getter `get_global_unique_id()` and the taxonomy name in WooCommerce's source as the first task of milestone 1. "Unavailable" is tested with `taxonomy_exists()`, so a different name changes one constant.*
 3. **The guide addresses for `Rules::GUIDES`.** Until a guide exists its rule shows no "Learn more" link.
+4. **(v0.2) What C5 gives F8.** F8 needs from CORE C5 a single start queued at a time with an argument, a way to say whether one is pending and when, and a way to remove it (G2 of F1 covers the last two). *The developer checks C5 in the repo at the first F8 task; anything missing is added to C5 in that task.*
+5. **(v0.2) The speed of the name search on a very large catalogue.** F7 reads product names with `LIKE '%text%'`, which cannot use an index. §10 sets the budget; *it is measured on the 50,000-row fixture at the first F7 task, and if the time is too long the fix is a shorter list of IDs, not a new table.*
+6. **(v0.2) Restricted GTIN ranges.** Google's page lists the prefixes without saying how they apply to 8-, 12-, 13- and 14-digit numbers (§7), and SPEC.md holds no other source. Until one is read and written down in §16, this stays out of v0.2.
 
 ## 16. Sources
 
