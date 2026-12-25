@@ -270,4 +270,28 @@ class ItemsTest extends WP_UnitTestCase {
 		$this->assertCount( 1, Items::problem_rows( 'warning', '', 0 ) );
 		$this->assertCount( 2, Items::problem_rows( '', '', 3 ) );
 	}
+
+	public function test_search_combines_with_view_and_rule() {
+		$e = array( $this->p( 'gtin-invalid', 'error' ) );
+		$w = array( $this->p( 'other', 'warning' ) );
+		Items::write( 10, 10, 'simple', $e, '2026-01-01 00:00:00' );
+		Items::write( 11, 11, 'simple', $w, '2026-01-01 00:00:00' );
+		Items::write( 12, 11, 'variation', $e, '2026-01-01 00:00:00' );
+		Items::write( 13, 13, 'simple', $e, '2026-01-01 00:00:00' );
+		$s = $this->s( array( 11 ), 0 );
+		$this->assertSame( 4, Items::page_total( 'all', '', 0 ) );
+		$this->assertSame( 2, Items::page_total( 'all', '', 0, $s ) );
+		$this->assertSame( 1, Items::page_total( 'all', 'gtin-invalid', 0, $s ) );
+		$this->assertSame( array( 12 ), array_map( 'intval', wp_list_pluck( Items::page( 'all', 'gtin-invalid', 0, 1, 50, $s ), 'item_id' ) ) );
+		$this->assertCount( 2, Items::problem_rows( '', '', 0, $s ) );
+		$this->assertCount( 4, Items::problem_rows( '', '', 0 ) );
+		$none = $this->s( array(), 0 );
+		$this->assertSame( 0, Items::page_total( 'all', '', 0, $none ) );
+		$id = $this->s( array(), 13 );
+		$this->assertSame( 1, Items::page_total( 'all', '', 0, $id ) );
+	}
+
+	private function s( array $ids, int $item ): array {
+		return compact( 'ids', 'item' );
+	}
 }

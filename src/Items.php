@@ -300,11 +300,12 @@ final class Items {
 	/**
 	 * The WHERE clause of a Problems tab view (every value prepared).
 	 *
-	 * @param string $view    errors, warnings or all.
-	 * @param string $rule    A rule slug, or ''.
-	 * @param int    $product Product ID, or 0.
+	 * @param string                                 $view    errors, warnings or all.
+	 * @param string                                 $rule    A rule slug, or ''.
+	 * @param int                                    $product Product ID, or 0.
+	 * @param array{ids: array<int>, item: int}|null $search  A Search::match() result, or null for no search.
 	 */
-	private static function view_where( string $view, string $rule, int $product ): string {
+	private static function view_where( string $view, string $rule, int $product, ?array $search = null ): string {
 		global $wpdb;
 		$where = array(
 			'warnings' => 'warnings > 0',
@@ -316,27 +317,28 @@ final class Items {
 		if ( $product > 0 ) {
 			$where .= $wpdb->prepare( ' AND product_id = %d', $product );
 		}
-		return $where;
+		return $where . Search::condition( $search );
 	}
 
 	/**
 	 * One page of the Problems tab, product_id highest first, then item_id (one query).
 	 *
-	 * @param string $view     errors, warnings or all.
-	 * @param string $rule     A rule slug, or ''.
-	 * @param int    $product  Product ID, or 0.
-	 * @param int    $page     Page, from 1.
-	 * @param int    $per_page Rows a page.
+	 * @param string                                 $view     errors, warnings or all.
+	 * @param string                                 $rule     A rule slug, or ''.
+	 * @param int                                    $product  Product ID, or 0.
+	 * @param int                                    $page     Page, from 1.
+	 * @param int                                    $per_page Rows a page.
+	 * @param array{ids: array<int>, item: int}|null $search   A Search::match() result, or null for no search.
 	 * @return array<int, array<string, mixed>>
 	 */
-	public static function page( string $view, string $rule, int $product, int $page, int $per_page = 50 ): array {
+	public static function page( string $view, string $rule, int $product, int $page, int $per_page = 50, ?array $search = null ): array {
 		if ( ! self::ready() ) {
 			return array();
 		}
 		global $wpdb;
 		$per_page = max( 1, $per_page );
 		$offset   = max( 0, $page - 1 ) * $per_page;
-		$where    = self::view_where( $view, $rule, $product );
+		$where    = self::view_where( $view, $rule, $product, $search );
 		$sql      = 'SELECT item_id, product_id, kind, errors, warnings, checked FROM ' . Lifecycle::items_table() . ' WHERE ' . $where . $wpdb->prepare( ' ORDER BY product_id DESC, item_id ASC LIMIT %d OFFSET %d', $per_page, $offset );
 		$rows     = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table, $where is prepared.
 		return is_array( $rows ) ? $rows : array();
@@ -345,28 +347,30 @@ final class Items {
 	/**
 	 * How many items a Problems tab view holds (one query).
 	 *
-	 * @param string $view    errors, warnings or all.
-	 * @param string $rule    A rule slug, or ''.
-	 * @param int    $product Product ID, or 0.
+	 * @param string                                 $view    errors, warnings or all.
+	 * @param string                                 $rule    A rule slug, or ''.
+	 * @param int                                    $product Product ID, or 0.
+	 * @param array{ids: array<int>, item: int}|null $search  A Search::match() result, or null for no search.
 	 */
-	public static function page_total( string $view, string $rule, int $product ): int {
+	public static function page_total( string $view, string $rule, int $product, ?array $search = null ): int {
 		if ( ! self::ready() ) {
 			return 0;
 		}
 		global $wpdb;
-		$where = self::view_where( $view, $rule, $product );
+		$where = self::view_where( $view, $rule, $product, $search );
 		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Lifecycle::items_table() . ' WHERE ' . $where ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table, $where is prepared.
 	}
 
 	/**
 	 * Every problem with its item and product name, for WP-CLI, in one stable order (one query).
 	 *
-	 * @param string $level   error or warning, or '' for both.
-	 * @param string $rule    A rule slug, or ''.
-	 * @param int    $product Product ID, or 0.
+	 * @param string                                 $level   error or warning, or '' for both.
+	 * @param string                                 $rule    A rule slug, or ''.
+	 * @param int                                    $product Product ID, or 0.
+	 * @param array{ids: array<int>, item: int}|null $search  A Search::match() result, or null for no search.
 	 * @return array<int, array<string, string|int>>
 	 */
-	public static function problem_rows( string $level, string $rule, int $product ): array {
+	public static function problem_rows( string $level, string $rule, int $product, ?array $search = null ): array {
 		if ( ! self::ready() ) {
 			return array();
 		}
@@ -381,10 +385,11 @@ final class Items {
 		if ( $product > 0 ) {
 			$where[] = $wpdb->prepare( 'p.product_id = %d', $product );
 		}
-		$sql  = 'SELECT p.product_id, p.item_id, i.kind, COALESCE( po.post_title, \'\' ) AS name, p.rule, p.level, p.detail, i.checked FROM ' . Lifecycle::problems_table() . ' p INNER JOIN ' . Lifecycle::items_table() . " i ON i.item_id = p.item_id LEFT JOIN {$wpdb->posts} po ON po.ID = p.product_id";
-		$sql .= $where ? ' WHERE ' . implode( ' AND ', $where ) : '';
-		$sql .= ' ORDER BY p.product_id ASC, p.item_id ASC, p.rule ASC';
-		$rows = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our tables, every value prepared.
+		$extra = Search::condition( $search, 'p.' );
+		$sql   = 'SELECT p.product_id, p.item_id, i.kind, COALESCE( po.post_title, \'\' ) AS name, p.rule, p.level, p.detail, i.checked FROM ' . Lifecycle::problems_table() . ' p INNER JOIN ' . Lifecycle::items_table() . " i ON i.item_id = p.item_id LEFT JOIN {$wpdb->posts} po ON po.ID = p.product_id";
+		$sql  .= $where ? ' WHERE ' . implode( ' AND ', $where ) . $extra : ( '' !== $extra ? ' WHERE 1 = 1' . $extra : '' );
+		$sql  .= ' ORDER BY p.product_id ASC, p.item_id ASC, p.rule ASC';
+		$rows  = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our tables, every value prepared.
 		return is_array( $rows ) ? $rows : array();
 	}
 
