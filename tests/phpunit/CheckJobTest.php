@@ -534,6 +534,7 @@ class CheckJobTest extends WP_UnitTestCase {
 		$this->assertSame( 202, CheckJob::start()['status'] );
 		$new = (string) Run::read()['id'];
 		CheckJob::batch( $id );
+		$this->assertIsArray( Run::read(), 'a stale batch leaves the newer run in place' );
 		$this->assertSame( $new, Run::read()['id'] );
 		$this->assertSame( 0, Run::read()['done'] );
 	}

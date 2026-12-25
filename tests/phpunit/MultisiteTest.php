@@ -32,9 +32,6 @@ class MultisiteTest extends WP_UnitTestCase {
 		if ( ! is_multisite() ) {
 			$this->markTestSkipped( 'Multisite only.' );
 		}
-		if ( ! class_exists( 'WC_Product_Simple' ) ) {
-			$this->markTestSkipped( 'WooCommerce is not active.' );
-		}
 		// Real tables, so SHOW TABLES sees them.
 		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
 		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
