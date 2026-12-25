@@ -141,14 +141,18 @@ class ProblemsTabTest extends WP_UnitTestCase {
 		$server                 = $_SERVER;
 		$_SERVER['HTTP_HOST']   = 'example.org';
 		$_SERVER['REQUEST_URI'] = '/wp-admin/admin.php?page=perffeed&tab=problems&view=errors&rule=price-missing&product=' . $parent;
-		$html                   = $this->html(
-			array(
-				'view'    => 'errors',
-				'rule'    => 'price-missing',
-				'product' => $parent,
-			)
-		);
-		$_SERVER                = $server;
+		try {
+			$html = $this->html(
+				array(
+					'view'    => 'errors',
+					'rule'    => 'price-missing',
+					'product' => $parent,
+				)
+			);
+		} finally {
+			// A failed render must not leak the request into later tests.
+			$_SERVER = $server;
+		}
 
 		$this->assertSame( 50, substr_count( $html, 'perffeed-problem"' ) );
 		preg_match_all( '/href=["\']([^"\']*paged=2[^"\']*)["\']/', $html, $links );
