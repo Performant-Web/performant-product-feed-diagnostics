@@ -64,33 +64,54 @@ class ScreenBudgetTest extends WP_UnitTestCase {
 	}
 
 	public function test_screen_budget_at_5000_rows(): void {
-		ItemsFixture::build( 5000 );
-		$this->measure( 5000, true );
+		$made = ItemsFixture::build( 5000 );
+		$this->measure( 5000, true, $made['deleted'] );
 	}
 
 	public function test_screen_budget_at_50000_rows(): void {
 		ItemsFixture::build( 50000 );
-		$this->measure( 50000, false );
+		$this->measure( 50000, false, array() );
 	}
 
-	private function measure( int $rows, bool $check_names ): void {
+	/**
+	 * Render the screen's views and check the query budget and, at 5,000 rows, the names.
+	 *
+	 * @param int   $rows        Item rows built.
+	 * @param bool  $check_names Whether to check names and the deleted-product text.
+	 * @param int[] $deleted     Products whose posts were deleted; the names check needs at least one.
+	 */
+	private function measure( int $rows, bool $check_names, array $deleted ): void {
 		$last  = (int) ceil( $rows / 50 );
 		$views = array(
 			'default page'      => array(),
 			'errors, last page' => array( 'paged' => (string) $last ),
 		);
+		if ( $check_names ) {
+			$views['page of a deleted product'] = array( 'paged' => (string) $this->page_of_product( $deleted[0] ) );
+		}
 		foreach ( $views as $label => $get ) {
 			$html = $this->render( $rows, $label, $get );
 			$this->assertSame( 50, preg_match_all( "/<th class='product column-product/", $html ), $label );
-			if ( $check_names ) {
-				$this->assertStringContainsString( 'Items fixture product ', $html );
-				$this->assertStringContainsString( 'Size: S', $html );
-				if ( false === strpos( $html, 'no longer exists' ) ) {
-					continue;
-				}
-				$this->assertMatchesRegularExpression( '/Product #\d+ \(no longer exists\)/', $html );
+			if ( ! $check_names ) {
+				continue;
+			}
+			$this->assertStringContainsString( 'Items fixture product ', $html, $label );
+			$this->assertStringContainsString( 'Size: S', $html, $label );
+			if ( 'page of a deleted product' === $label ) {
+				$this->assertStringContainsString( sprintf( 'Product #%d (no longer exists)', $deleted[0] ), $html, $label );
 			}
 		}
+	}
+
+	/**
+	 * The 1-based page that holds the first row of a product: rows sort by product_id DESC, item_id ASC.
+	 *
+	 * @param int $product_id The product.
+	 */
+	private function page_of_product( int $product_id ): int {
+		global $wpdb;
+		$ahead = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . Lifecycle::items_table() . ' WHERE product_id > %d', $product_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Our table.
+		return intdiv( $ahead, 50 ) + 1;
 	}
 
 	private function render( int $rows, string $label, array $get ): string {
