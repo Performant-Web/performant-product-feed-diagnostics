@@ -533,6 +533,7 @@ class CheckJobTest extends WP_UnitTestCase {
 		$this->assertNull( Run::raw() );
 		$this->assertSame( 202, CheckJob::start()['status'] );
 		$new = (string) Run::read()['id'];
+		// Guarded by Batch::run's run-id check (src/Jobs/Batch.php): the stale batch must see the newer run and leave it.
 		CheckJob::batch( $id );
 		$this->assertIsArray( Run::read(), 'a stale batch leaves the newer run in place' );
 		$this->assertSame( $new, Run::read()['id'] );
