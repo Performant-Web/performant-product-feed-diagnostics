@@ -9,6 +9,8 @@ namespace Performant\ProductFeedDiagnostics\Tests;
 
 use Performant\ProductFeedDiagnostics\Checker;
 use Performant\ProductFeedDiagnostics\Sources;
+use Performant\ProductFeedDiagnostics\Core\Events;
+use Performant\ProductFeedDiagnostics\Schedule;
 use WC_Product_Simple;
 use WC_Product_Variable;
 use WC_Product_Variation;
@@ -65,6 +67,20 @@ class SourcesTest extends WP_UnitTestCase {
 		$product->set_name( 'Shirt' );
 		$product->save();
 		return $product;
+	}
+
+	/**
+	 * A saved schedule is logged and is not a source change.
+	 */
+	public function test_saving_schedule_logs_and_does_not_set_sources_changed(): void {
+		$before = count( Events::recent() );
+		$saved  = Sources::save( array( 'schedule' => 'weekly' ) );
+		$this->assertSame( 'weekly', $saved['schedule'] );
+		$this->assertNull( $saved['sources_changed'] );
+		$entries = Events::recent();
+		$this->assertCount( $before + 1, $entries );
+		$this->assertSame( 'weekly', $entries[0]['data']['schedule'] );
+		Schedule::apply( 'off' );
 	}
 
 	/**

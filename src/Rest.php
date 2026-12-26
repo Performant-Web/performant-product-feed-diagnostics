@@ -35,6 +35,7 @@ final class Rest {
 				'gtin_source'       => array( 'type' => 'string' ),
 				'warn_missing_gtin' => array( 'type' => 'boolean' ),
 				'keep_data'         => array( 'type' => 'boolean' ),
+				'schedule'          => array( 'type' => 'string' ),
 			)
 		);
 	}
@@ -72,18 +73,22 @@ final class Rest {
 	}
 
 	/**
-	 * POST /settings: any subset of the four settings.
+	 * POST /settings: any subset of the five settings.
 	 *
 	 * @param WP_REST_Request $request The request.
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function settings( WP_REST_Request $request ) {
-		$given = array_intersect_key( $request->get_params(), array_flip( array( 'brand_source', 'gtin_source', 'warn_missing_gtin', 'keep_data' ) ) );
+		$given = array_intersect_key( $request->get_params(), array_flip( array( 'brand_source', 'gtin_source', 'warn_missing_gtin', 'keep_data', 'schedule' ) ) );
 		if ( ! $given ) {
 			return Routes::error( 'rest_missing_callback_param', __( 'Send at least one setting.', 'performant-product-feed-diagnostics' ), 400 );
 		}
 		$saved = Sources::save( $given );
-		return is_wp_error( $saved ) ? $saved : new WP_REST_Response( $saved, 200 );
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
+		}
+		$saved['schedule_line'] = Schedule::line();
+		return new WP_REST_Response( $saved, 200 );
 	}
 
 	/**
