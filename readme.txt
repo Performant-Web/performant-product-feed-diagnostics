@@ -76,6 +76,10 @@ Yes. The action `perffeed_item_checked( int $item_id, array $problems )` runs af
 
 Each rule links to the Google help page that describes it, so you can read Google's own wording. The links open only when you click them. The plugin makes no request to Google; see External services.
 
+= Can it check my products automatically? =
+
+Yes. On the Sources tab, set "Check automatically" to Daily or Weekly. It is off by default. If your site can't schedule it, run `wp performant-feed check` from the server's own scheduler.
+
 = Can I use it from the command line? =
 
 Yes. `wp performant-feed list` prints the problems found (`--level=error|warning`, `--rule=<rule>`, `--product=<id>`, `--search=<text>` for products whose name contains the text, `--format=table|json|csv`). `wp performant-feed check --product=<id>` checks one product and all its variations now. `wp performant-feed check` with no option runs a whole check in the shell, with a progress bar; it exits 1 if it could not start, was cancelled, stopped, or a product could not be checked. An unknown option value or a product that can't be checked exits with code 2.
@@ -91,6 +95,7 @@ Run `wp performant-feed cleanup --network`, then delete the plugin. It removes t
 == Changelog ==
 
 = 0.1.0 =
+* Check automatically, daily or weekly, from the Sources tab.
 * Search products on the Problems tab, with Clear search.
 * Copy diagnostics at the foot of the screen and in Site Health → Info.
 * WP-CLI: `wp performant-feed cleanup --network` removes the plugin's data from every site of a network.

@@ -12,6 +12,7 @@ use Performant\ProductFeedDiagnostics\Admin\SourcesTab;
 use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
 use Performant\ProductFeedDiagnostics\Jobs\Run;
 use Performant\ProductFeedDiagnostics\Lifecycle;
+use Performant\ProductFeedDiagnostics\Schedule;
 use Performant\ProductFeedDiagnostics\Sources;
 use WP_UnitTestCase;
 
@@ -104,7 +105,57 @@ class SourcesTabTest extends WP_UnitTestCase {
 		CheckJob::start( false );
 		$html = $this->tab();
 		$this->assertStringContainsString( esc_html( 'The sources can\'t be changed while a check runs.' ), $html );
+		$html = substr( $html, 0, (int) strpos( $html, 'id="perffeed-schedule"' ) );
 		$this->assertSame( 0, preg_match( '/<(input|select|button)(?![^>]*disabled)[^>]*>/', $html ) );
+	}
+
+	public function test_the_schedule_defaults_to_off(): void {
+		$html = $this->tab();
+		$this->assertMatchesRegularExpression( '/name="schedule" value="off" checked/', $html );
+		$this->assertStringContainsString( 'Not scheduled. Press Check now on the Problems tab to check.', $html );
+	}
+
+	public function test_a_pending_start_shows_its_time(): void {
+		$this->store( array( 'schedule' => 'daily' ) );
+		Schedule::apply( 'daily' );
+		$html = $this->tab();
+		$this->assertMatchesRegularExpression( '/name="schedule" value="daily" checked/', $html );
+		$this->assertStringContainsString( 'Next check: ' . wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), Schedule::next() ), $html );
+		Schedule::apply( 'off' );
+	}
+
+	public function test_a_missing_start_says_so(): void {
+		$this->store( array( 'schedule' => 'daily' ) );
+		Schedule::apply( 'off' );
+		$this->assertStringContainsString( 'No check is scheduled. Save this setting to schedule it.', $this->tab() );
+	}
+
+	public function test_a_running_check_leaves_the_schedule_enabled(): void {
+		CheckJob::start( false );
+		$html = $this->tab();
+		$form = substr( $html, (int) strpos( $html, 'id="perffeed-schedule"' ) );
+		$this->assertStringContainsString( 'name="schedule"', $form );
+		$this->assertStringNotContainsString( 'disabled', $form );
+		$this->assertStringContainsString( 'disabled', substr( $html, 0, (int) strpos( $html, 'id="perffeed-schedule"' ) ) );
+	}
+
+	public function test_only_the_sources_tab_looks_up_the_next_start(): void {
+		$this->store( array( 'schedule' => 'daily' ) );
+		$count = static function (): int {
+			global $wpdb;
+			return $wpdb->num_queries;
+		};
+		$this->screen( 'problems' );
+		$problems = $count();
+		$this->screen( 'rules' );
+		$rules_before = $count();
+		$this->screen( 'rules' );
+		$rules = $count() - $rules_before;
+		$this->screen( 'sources' );
+		$this->assertGreaterThan( 0, $problems );
+		$this->assertStringNotContainsString( 'perffeed-schedule-line', $this->screen( 'problems' ) );
+		$this->assertStringNotContainsString( 'perffeed-schedule-line', $this->screen( 'rules' ) );
+		$this->assertGreaterThan( 0, $rules );
 	}
 
 	public function test_the_foot_is_on_the_problems_and_sources_tabs(): void {
