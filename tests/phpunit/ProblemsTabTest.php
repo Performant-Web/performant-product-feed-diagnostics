@@ -232,6 +232,7 @@ class ProblemsTabTest extends WP_UnitTestCase {
 		$ours = array_filter( $queries, static fn( $q ) => false !== strpos( $q, 'perffeed' ) || false !== strpos( $q, 'wp_posts' ) );
 		$this->assertLessThanOrEqual( 5, count( $ours ), implode( "\n", $queries ) );
 	}
+
 	/**
 	 * Digits in the search match an item ID and product names that contain them (SPEC §8 F7).
 	 */
