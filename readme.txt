@@ -95,7 +95,7 @@ Run `wp performant-feed cleanup --network`, then delete the plugin. It removes t
 == Changelog ==
 
 = 0.1.0 =
-* Check automatically, daily or weekly, from the Sources tab.
+* Check automatically, daily or weekly, from the Sources tab. Deactivating the plugin removes the next scheduled check and keeps the setting.
 * Search products on the Problems tab, with Clear search.
 * Copy diagnostics at the foot of the screen and in Site Health → Info.
 * WP-CLI: `wp performant-feed cleanup --network` removes the plugin's data from every site of a network.

@@ -14,6 +14,7 @@ use Performant\ProductFeedDiagnostics\Jobs\Run;
 use Performant\ProductFeedDiagnostics\Lifecycle;
 use Performant\ProductFeedDiagnostics\Plugin;
 use Performant\ProductFeedDiagnostics\Recheck;
+use Performant\ProductFeedDiagnostics\Schedule;
 use Performant\ProductFeedDiagnostics\Sources;
 use WC_Product_Simple;
 use WP_UnitTestCase;
@@ -195,5 +196,25 @@ class MultisiteTest extends WP_UnitTestCase {
 		$this->assertSame( 'cancelled', get_option( Run::LAST )['stopped'] );
 		restore_current_blog();
 		$this->assertSame( 'cancelled', get_option( Run::LAST )['stopped'] );
+	}
+
+	public function test_network_deactivation_removes_each_scheduled_start(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$other = self::factory()->blog->create();
+		Lifecycle::install();
+		Schedule::apply( 'daily' );
+		switch_to_blog( $other );
+		Lifecycle::install();
+		Schedule::apply( 'daily' );
+		restore_current_blog();
+
+		Lifecycle::deactivate( true );
+
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( 'start' ) ) );
+		switch_to_blog( $other );
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( 'start' ) ) );
+		restore_current_blog();
 	}
 }

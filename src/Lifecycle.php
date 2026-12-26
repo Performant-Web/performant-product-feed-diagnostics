@@ -70,6 +70,7 @@ final class Lifecycle {
 	public static function deactivate( $network_wide = false ): void {
 		if ( ! $network_wide || ! is_multisite() ) {
 			CheckJob::cancel();
+			Schedule::remove();
 			return;
 		}
 		$began  = time();
@@ -89,6 +90,7 @@ final class Lifecycle {
 				}
 				switch_to_blog( (int) $site_id );
 				CheckJob::cancel();
+				Schedule::remove();
 				restore_current_blog();
 			}
 			$offset += 100;

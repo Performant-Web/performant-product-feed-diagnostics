@@ -195,6 +195,40 @@ class ScheduleTest extends WP_UnitTestCase {
 		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( 'start' ) ) );
 	}
 
+	/**
+	 * Deactivation removes the pending start but keeps the schedule setting (SPEC §8 F8, design-guidance 9).
+	 *
+	 * @dataProvider runners
+	 * @param string $runner Runner.
+	 */
+	public function test_deactivation_removes_the_pending_start( string $runner ): void {
+		$this->use_runner( $runner );
+		$this->set_schedule( 'daily' );
+		Schedule::apply( 'daily' );
+		$this->assertTrue( Jobs::pending( CheckJob::HOOK, array( 'start' ) ) );
+
+		Lifecycle::deactivate();
+
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( 'start' ) ) );
+		$this->assertNull( Schedule::next() );
+		$this->assertSame( 'daily', Sources::settings()['schedule'] );
+	}
+
+	/**
+	 * Uninstall removes the pending start, whether or not the data is kept (SPEC §8 F8, §14).
+	 *
+	 * @dataProvider runners
+	 * @param string $runner Runner.
+	 */
+	public function test_uninstall_removes_the_pending_start( string $runner ): void {
+		$this->use_runner( $runner );
+		Lifecycle::install();
+		$this->set_schedule( 'daily' );
+		Schedule::apply( 'daily' );
+		Lifecycle::uninstall();
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, array( 'start' ) ) );
+	}
+
 	public function test_unknown_schedule_reads_as_off(): void {
 		$this->set_schedule( 'monthly' );
 		$this->assertSame( 'off', Sources::settings()['schedule'] );

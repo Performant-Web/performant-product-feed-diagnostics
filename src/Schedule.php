@@ -36,6 +36,13 @@ final class Schedule {
 	}
 
 	/**
+	 * Remove the pending start, keeping the schedule setting: deactivation stops the schedule without losing it.
+	 */
+	public static function remove(): void {
+		Jobs::remove( CheckJob::HOOK, array( self::ARG ) );
+	}
+
+	/**
 	 * When the next start is due, as a Unix time.
 	 */
 	public static function next(): ?int {
