@@ -28,3 +28,15 @@ test( 'Check now runs a check and shows the green line', async ( { admin, page, 
 	await expect( page.locator( '#perffeed-header' ) ).toContainText( /Last check .*: \d+ products checked\./ );
 	expect( errors ).toEqual( [] );
 } );
+
+// The search box (SPEC §8 F7): type, search, see the matches and Clear search, clear it.
+test( 'Search products narrows the Problems list and Clear search undoes it', async ( { admin, page } ) => {
+	await admin.visitAdminPage( 'admin.php', 'page=perffeed&tab=problems&view=all' );
+	const box = page.getByRole( 'searchbox', { name: 'Search products' } );
+	await box.fill( 'Screen A' );
+	await page.getByRole( 'button', { name: 'Search products' } ).click();
+	await expect( page.getByRole( 'link', { name: 'Clear search' } ) ).toBeVisible();
+	await expect( page.locator( '.perffeed-screen' ) ).not.toContainText( 'Screen B' );
+	await page.getByRole( 'link', { name: 'Clear search' } ).click();
+	await expect( page.getByRole( 'link', { name: 'Clear search' } ) ).toHaveCount( 0 );
+} );

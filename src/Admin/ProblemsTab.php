@@ -11,6 +11,7 @@ use Performant\ProductFeedDiagnostics\Items;
 use Performant\ProductFeedDiagnostics\Recheck;
 use Performant\ProductFeedDiagnostics\Jobs\Run;
 use Performant\ProductFeedDiagnostics\Rules;
+use Performant\ProductFeedDiagnostics\Search;
 use Performant\ProductFeedDiagnostics\Sources;
 
 /**
@@ -47,6 +48,27 @@ final class ProblemsTab extends \WP_List_Table {
 	 * @var int
 	 */
 	private int $page = 1;
+
+	/**
+	 * The search text, or '' for no search.
+	 *
+	 * @var string
+	 */
+	private string $search = '';
+
+	/**
+	 * The search's match, or null when there is no search or it failed.
+	 *
+	 * @var array{ids: array<int>, item: int, more: bool, failed: bool}|null
+	 */
+	private ?array $match = null;
+
+	/**
+	 * Whether the search could not be done.
+	 *
+	 * @var bool
+	 */
+	private bool $search_failed = false;
 
 	/**
 	 * The brand source, for the brand fix.
@@ -87,7 +109,13 @@ final class ProblemsTab extends \WP_List_Table {
 			return; // The grey header already says nothing has been checked.
 		}
 		$tab->prepare_items();
+		$tab->search_box_form();
 		$tab->views();
+		if ( $tab->search_failed ) {
+			echo '<p class="perffeed-search-note">' . esc_html__( 'The search could not be done.', 'performant-product-feed-diagnostics' ) . '</p>';
+		} elseif ( null !== $tab->match && $tab->match['more'] ) {
+			echo '<p class="perffeed-search-note">' . esc_html( sprintf( /* translators: %d: 200 */ __( 'Showing problems for the first %d products that match. Search for more of the name to narrow it.', 'performant-product-feed-diagnostics' ), Search::MAX_IDS ) ) . '</p>';
+		}
 		if ( ! $tab->has_items() ) {
 			echo '<p class="perffeed-empty">' . esc_html( $tab->empty_text() ) . '</p>';
 			return;
@@ -107,12 +135,46 @@ final class ProblemsTab extends \WP_List_Table {
 		$this->rule    = in_array( $rule, Rules::slugs(), true ) ? $rule : '';
 		$this->product = isset( $request['product'] ) ? absint( $request['product'] ) : 0;
 		$this->page    = max( 1, isset( $request['paged'] ) ? absint( $request['paged'] ) : 1 );
+		// The request is already unslashed by the screen; Search::text() unslashes again.
+		$this->search = Search::text( isset( $request['s'] ) && is_string( $request['s'] ) ? wp_slash( $request['s'] ) : '' );
+	}
+
+	/**
+	 * The search box (WordPress's own markup), and Clear search when a search is active.
+	 */
+	public function search_box_form(): void {
+		echo '<form method="get" class="perffeed-search">';
+		$hidden = array(
+			'page' => Screen::SLUG,
+			'tab'  => 'problems',
+			'view' => $this->view,
+		);
+		if ( '' !== $this->rule ) {
+			$hidden['rule'] = $this->rule;
+		}
+		if ( $this->product > 0 ) {
+			$hidden['product'] = (string) $this->product;
+		}
+		foreach ( $hidden as $name => $value ) {
+			echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '">';
+		}
+		$label = __( 'Search products', 'performant-product-feed-diagnostics' );
+		echo '<p class="search-box"><label class="screen-reader-text" for="perffeed-search-input">' . esc_html( $label ) . ':</label>';
+		echo '<input type="search" id="perffeed-search-input" name="s" maxlength="' . (int) Search::MAX_LENGTH . '" value="' . esc_attr( $this->search ) . '">';
+		submit_button( $label, '', '', false, array( 'id' => 'perffeed-search-submit' ) );
+		if ( '' !== $this->search ) {
+			echo ' <a class="perffeed-clear-search" href="' . esc_url( $this->url( array(), false ) ) . '">' . esc_html__( 'Clear search', 'performant-product-feed-diagnostics' ) . '</a>';
+		}
+		echo '</p></form>';
 	}
 
 	/**
 	 * The text for a view with nothing in it.
 	 */
 	private function empty_text(): string {
+		if ( '' !== $this->search && ! $this->search_failed ) {
+			return $this->search_empty_text();
+		}
 		if ( 'warnings' === $this->view ) {
 			return __( 'No products with warnings.', 'performant-product-feed-diagnostics' );
 		}
@@ -120,6 +182,30 @@ final class ProblemsTab extends \WP_List_Table {
 			return __( 'No products with problems.', 'performant-product-feed-diagnostics' );
 		}
 		return __( 'No products with errors.', 'performant-product-feed-diagnostics' );
+	}
+
+	/**
+	 * The text for a search that finds no row: no product matches, or the view has none of theirs.
+	 */
+	private function search_empty_text(): string {
+		$match = $this->match ?? array(
+			'ids'  => array(),
+			'item' => 0,
+		);
+		if ( ! $match['ids'] && ( 0 === $match['item'] || 0 === Items::page_total( 'all', '', 0, $match ) ) ) {
+			/* translators: %s: the search text */
+			return sprintf( __( 'No products match "%s".', 'performant-product-feed-diagnostics' ), $this->search );
+		}
+		if ( 'warnings' === $this->view ) {
+			/* translators: %s: the search text */
+			return sprintf( __( 'No products with warnings match "%s".', 'performant-product-feed-diagnostics' ), $this->search );
+		}
+		if ( 'all' === $this->view ) {
+			/* translators: %s: the search text */
+			return sprintf( __( 'No products with problems match "%s".', 'performant-product-feed-diagnostics' ), $this->search );
+		}
+		/* translators: %s: the search text */
+		return sprintf( __( 'No products with errors match "%s".', 'performant-product-feed-diagnostics' ), $this->search );
 	}
 
 	/**
@@ -141,14 +227,22 @@ final class ProblemsTab extends \WP_List_Table {
 	public function prepare_items(): void {
 		$this->_column_headers = array( $this->get_columns(), array(), array(), 'product' );
 		$this->brand_source    = Sources::settings()['brand_source'];
-		$total                 = Items::page_total( $this->view, $this->rule, $this->product );
+		if ( '' !== $this->search ) {
+			$match = Search::match( $this->search );
+			if ( $match['failed'] ) {
+				$this->search_failed = true;
+			} else {
+				$this->match = $match;
+			}
+		}
+		$total = Items::page_total( $this->view, $this->rule, $this->product, $this->match );
 		$this->set_pagination_args(
 			array(
 				'total_items' => $total,
 				'per_page'    => self::PER_PAGE,
 			)
 		);
-		$this->items = Items::page( $this->view, $this->rule, $this->product, $this->page, self::PER_PAGE );
+		$this->items = Items::page( $this->view, $this->rule, $this->product, $this->page, self::PER_PAGE, $this->match );
 
 		$ids = array();
 		foreach ( $this->items as $row ) {
@@ -184,9 +278,10 @@ final class ProblemsTab extends \WP_List_Table {
 	/**
 	 * The tab's address with the filters kept.
 	 *
-	 * @param array<string, string> $args Arguments to set.
+	 * @param array<string, string> $args   Arguments to set.
+	 * @param bool                  $search Keep the search.
 	 */
-	private function url( array $args ): string {
+	private function url( array $args, bool $search = true ): string {
 		$args = $args + array(
 			'page' => Screen::SLUG,
 			'tab'  => 'problems',
@@ -197,6 +292,9 @@ final class ProblemsTab extends \WP_List_Table {
 		}
 		if ( $this->product > 0 ) {
 			$args['product'] = (string) $this->product;
+		}
+		if ( $search && '' !== $this->search ) {
+			$args['s'] = $this->search;
 		}
 		return add_query_arg( $args, admin_url( 'admin.php' ) );
 	}

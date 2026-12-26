@@ -232,4 +232,85 @@ class ProblemsTabTest extends WP_UnitTestCase {
 		$ours = array_filter( $queries, static fn( $q ) => false !== strpos( $q, 'perffeed' ) || false !== strpos( $q, 'wp_posts' ) );
 		$this->assertLessThanOrEqual( 5, count( $ours ), implode( "\n", $queries ) );
 	}
+	private function product( string $title, string $type = 'product' ): int {
+		$id = self::factory()->post->create(
+			array(
+				'post_type'  => $type,
+				'post_title' => $title,
+			)
+		);
+		if ( 'product' === $type ) {
+			$this->add( $id );
+		}
+		return $id;
+	}
+
+	private function search( string $text, string $view = 'errors' ): string {
+		return $this->html(
+			array(
+				's'    => $text,
+				'view' => $view,
+			)
+		);
+	}
+
+	public function test_search_lists_matching_products_in_any_case(): void {
+		$this->product( 'Blue Mug' );
+		$this->product( 'Red mug' );
+		$this->product( 'Teapot' );
+		foreach ( array( 'mug', 'MUG' ) as $text ) {
+			$html = $this->search( $text );
+			$this->assertStringContainsString( 'Blue Mug', $html );
+			$this->assertStringContainsString( 'Red mug', $html );
+			$this->assertStringNotContainsString( 'Teapot', $html );
+			$this->assertStringContainsString( 'Clear search', $html );
+		}
+		$this->assertStringNotContainsString( 'Clear search', $this->html() );
+	}
+
+	public function test_variation_is_found_by_its_parent_name_only(): void {
+		$parent    = $this->product( 'Shirt' );
+		$variation = $this->product( 'Zebra variation', 'product_variation' );
+		Items::write( $variation, $parent, 'variation', array( $this->problem( 'price-missing', 'error', '' ) ), '2026-01-02 03:04:05' );
+		$this->assertStringContainsString( 'Variation #' . $variation, $this->search( 'shirt' ) );
+		$this->assertStringContainsString( 'No products match &quot;Zebra variation&quot;.', $this->search( 'Zebra variation' ) );
+	}
+
+	public function test_empty_states_of_a_search(): void {
+		$this->product( 'Teapot' );
+		$this->assertStringContainsString( 'No products match &quot;zzz&quot;.', $this->search( 'zzz' ) );
+		$this->assertStringContainsString( 'No products with warnings match &quot;teapot&quot;.', $this->search( 'teapot', 'warnings' ) );
+	}
+
+	public function test_more_than_200_matches_show_the_line(): void {
+		$ids = self::factory()->post->create_many(
+			201,
+			array(
+				'post_type'  => 'product',
+				'post_title' => 'Mug N',
+			)
+		);
+		foreach ( $ids as $id ) {
+			$this->add( (int) $id );
+		}
+		$this->assertStringContainsString( 'Showing problems for the first 200 products that match.', $this->search( 'Mug' ) );
+	}
+
+	public function test_search_text_is_escaped_and_cut(): void {
+		$this->assertStringNotContainsString( '<script>', $this->search( '50%_off"><script>' ) );
+		$this->assertStringContainsString( 'value="' . str_repeat( 'a', 100 ) . '"', $this->search( str_repeat( 'a', 300 ) ) );
+	}
+
+	public function test_failed_search_lists_the_unsearched_view(): void {
+		$this->product( 'Teapot' );
+		$break = static fn( $sql ) => false !== strpos( $sql, 'LIKE LOWER' ) ? 'SELECT FROM' : $sql;
+		add_filter( 'query', $break );
+		try {
+			$html = $this->search( 'mug' );
+		} finally {
+			remove_filter( 'query', $break );
+		}
+		$this->assertStringContainsString( 'The search could not be done.', $html );
+		$this->assertStringContainsString( 'Teapot', $html );
+	}
 }
