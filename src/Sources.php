@@ -27,7 +27,7 @@ final class Sources {
 	/**
 	 * The settings, each falling back to its default when missing, malformed or invalid.
 	 *
-	 * @return array{brand_source: string, gtin_source: string, warn_missing_gtin: bool, keep_data: bool, sources_changed: ?string}
+	 * @return array{brand_source: string, gtin_source: string, warn_missing_gtin: bool, keep_data: bool, schedule: string, sources_changed: ?string}
 	 */
 	public static function settings(): array {
 		$defaults = array(
@@ -35,6 +35,7 @@ final class Sources {
 			'gtin_source'       => 'core',
 			'warn_missing_gtin' => true,
 			'keep_data'         => false,
+			'schedule'          => 'off',
 			'sources_changed'   => null,
 		);
 		$stored   = get_option( self::OPTION, '' );
@@ -53,6 +54,9 @@ final class Sources {
 			if ( isset( $stored[ $flag ] ) && is_bool( $stored[ $flag ] ) ) {
 				$settings[ $flag ] = $stored[ $flag ];
 			}
+		}
+		if ( isset( $stored['schedule'] ) && in_array( $stored['schedule'], array( 'daily', 'weekly' ), true ) ) {
+			$settings['schedule'] = $stored['schedule'];
 		}
 		if ( isset( $stored['sources_changed'] ) && is_string( $stored['sources_changed'] ) ) {
 			$settings['sources_changed'] = $stored['sources_changed'];

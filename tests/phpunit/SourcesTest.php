@@ -76,6 +76,7 @@ class SourcesTest extends WP_UnitTestCase {
 			'gtin_source'       => 'core',
 			'warn_missing_gtin' => true,
 			'keep_data'         => false,
+			'schedule'          => 'off',
 			'sources_changed'   => null,
 		);
 		$this->assertSame( $expected, Sources::settings() );

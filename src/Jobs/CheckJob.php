@@ -10,6 +10,7 @@ namespace Performant\ProductFeedDiagnostics\Jobs;
 use Performant\ProductFeedDiagnostics\Catalogue;
 use Performant\ProductFeedDiagnostics\Core\Jobs;
 use Performant\ProductFeedDiagnostics\Core\Lock;
+use Performant\ProductFeedDiagnostics\Schedule;
 
 /**
  * The stable API; the batch lives in Batch, the dead-run test in DeadRun.
@@ -125,6 +126,10 @@ final class CheckJob {
 	 */
 	public static function batch( string $run_id ): void {
 		if ( ! function_exists( 'wc_get_product' ) ) {
+			return;
+		}
+		if ( Schedule::ARG === $run_id ) {
+			Schedule::fire();
 			return;
 		}
 		$token = Lock::take( self::JOB );
