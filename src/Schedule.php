@@ -28,7 +28,8 @@ final class Schedule {
 	 * @param string $schedule off, daily or weekly.
 	 */
 	public static function apply( string $schedule ): bool {
-		Jobs::remove( CheckJob::HOOK, array( self::ARG ) );
+		// At most one start is ever pending, so replacing it needs only the single cancel (SPEC §10).
+		Jobs::remove_next( CheckJob::HOOK, array( self::ARG ) );
 		if ( ! isset( self::INTERVALS[ $schedule ] ) ) {
 			return true;
 		}

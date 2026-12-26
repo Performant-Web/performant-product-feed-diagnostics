@@ -137,6 +137,22 @@ final class Jobs {
 	}
 
 	/**
+	 * Remove the one pending batch of a hook. Only for a hook that has at most one pending batch, so the
+	 * single cancel is enough: on Action Scheduler it costs one lookup and one cancel, not a sweep of every action.
+	 *
+	 * @param string $hook  Hook.
+	 * @param array  $args  Arguments.
+	 * @phpstan-param list<mixed> $args
+	 */
+	public static function remove_next( string $hook, array $args ): void {
+		if ( self::uses_action_scheduler() ) {
+			as_unschedule_action( $hook, $args );
+			return;
+		}
+		wp_clear_scheduled_hook( $hook, $args );
+	}
+
+	/**
 	 * Uninstall: the lock, every cron event of the hook, and every Action Scheduler action of it.
 	 *
 	 * @param string $hook Hook.

@@ -293,8 +293,30 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertNull( Schedule::next() );
 	}
 
-	public function test_settings_schedule_query_budget(): void {
-		Jobs::use_runner( Jobs::WP ); // Action Scheduler's own lookups add about 12 queries that we can't trim.
+	/**
+	 * The save's budget on each runner (SPEC §10): plain WP-Cron as written; on Action Scheduler, the same plus its own cancel and queue.
+	 *
+	 * @return array<string, array{string, int}>
+	 */
+	public static function schedule_save_budgets(): array {
+		return array(
+			'wp-cron'          => array( Jobs::WP, 8 ),
+			'action scheduler' => array( Jobs::AS, 16 ), // Measured on #131: 16 with Action Scheduler's own cancel and queue.
+		);
+	}
+
+	/**
+	 * The save adds at most the budget of queries on each runner.
+	 *
+	 * @dataProvider schedule_save_budgets
+	 * @param string $runner Runner.
+	 * @param int    $budget Most added queries the save may make on this runner.
+	 */
+	public function test_settings_schedule_query_budget( string $runner, int $budget ): void {
+		if ( Jobs::AS === $runner && ! function_exists( 'as_schedule_single_action' ) ) {
+			$this->markTestSkipped( 'Action Scheduler is not loaded.' );
+		}
+		Jobs::use_runner( $runner );
 		$this->admin();
 		$this->post_settings( array( 'schedule' => 'weekly' ) );
 		$queries = array();
@@ -314,7 +336,8 @@ class RestTest extends WP_UnitTestCase {
 		$this->post_settings( array( 'schedule' => 'daily' ) );
 		remove_all_filters( 'query' );
 		Jobs::use_runner( null );
-		$this->assertLessThanOrEqual( 8, count( $queries ), implode( "\n", $queries ) );
+		// On multisite the box's perffeed_cleaned read adds one query (SPEC §10).
+		$this->assertLessThanOrEqual( $budget + ( is_multisite() ? 1 : 0 ), count( $queries ), implode( "\n", $queries ) );
 	}
 
 	public function test_registration_is_the_only_rest_callback_and_runs_no_query(): void {
