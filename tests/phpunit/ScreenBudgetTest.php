@@ -73,6 +73,49 @@ class ScreenBudgetTest extends WP_UnitTestCase {
 		$this->measure( 50000, false, array() );
 	}
 
+	public function test_search_budget_at_5000_rows(): void {
+		ItemsFixture::build( 5000 );
+		$this->measure_search( 5000 );
+	}
+
+	public function test_search_budget_at_50000_rows(): void {
+		ItemsFixture::build( 50000 );
+		$this->measure_search( 50000 );
+	}
+
+	/**
+	 * Render the Problems tab with a search that matches 200 products: one more query, no product object, nothing written.
+	 *
+	 * @param int $rows Item rows built.
+	 */
+	private function measure_search( int $rows ): void {
+		global $wpdb;
+		$text    = 'Items fixture product 1';
+		$matches = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM (SELECT ID FROM {$wpdb->posts} WHERE post_type = 'product' AND post_title LIKE %s LIMIT 200) m", $wpdb->esc_like( $text ) . '%' ) );
+		$this->assertSame( 200, $matches, 'The search text must match at least 200 products.' );
+		$loaded = 0;
+		add_filter(
+			'woocommerce_product_class',
+			static function ( $product_class ) use ( &$loaded ) {
+				++$loaded;
+				return $product_class;
+			}
+		);
+		$before = ReadOnlyChecksum::take();
+		$html   = $this->render(
+			$rows,
+			'search',
+			array(
+				'tab'  => 'problems',
+				'view' => 'all',
+				's'    => $text,
+			)
+		);
+		$this->assertStringContainsString( 'Clear search', $html );
+		$this->assertSame( 0, $loaded, 'No product object is loaded.' );
+		$this->assertSame( $before, ReadOnlyChecksum::take() );
+	}
+
 	/**
 	 * Render the screen's views and check the query budget and, at 5,000 rows, the names.
 	 *
@@ -114,6 +157,13 @@ class ScreenBudgetTest extends WP_UnitTestCase {
 		return intdiv( $ahead, 50 ) + 1;
 	}
 
+	/**
+	 * Render the screen with a request and count our queries.
+	 *
+	 * @param int    $rows  Item rows built.
+	 * @param string $label What is rendered.
+	 * @param array  $get   The request.
+	 */
 	private function render( int $rows, string $label, array $get ): string {
 		$_GET    = $get + array( 'page' => 'perffeed' );
 		$queries = array();
@@ -144,7 +194,7 @@ class ScreenBudgetTest extends WP_UnitTestCase {
 		$ms   = ( microtime( true ) - $start ) * 1000;
 		remove_all_filters( 'query' );
 		fwrite( STDERR, sprintf( "screen %d rows, %s: %.0f ms\n", $rows, $label, $ms ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		$budget = is_multisite() ? 16 : 14;
+		$budget = ( isset( $get['s'] ) ? 1 : 0 ) + ( is_multisite() ? 16 : 14 );
 		$this->assertLessThanOrEqual( $budget, count( $queries ), implode( "\n", $queries ) );
 		return $html;
 	}

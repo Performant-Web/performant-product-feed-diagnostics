@@ -66,6 +66,16 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertEmpty( wp_list_filter( $submenu['woocommerce'] ?? array(), array( 2 => 'perffeed' ) ) );
 	}
 
+	public function test_a_subscriber_is_refused_with_a_search(): void {
+		$_GET['s'] = 'mug';
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		Screen::add_menu();
+		$this->assertFalse( current_user_can( \Performant\ProductFeedDiagnostics\Plugin::capability() ) );
+		global $submenu;
+		$this->assertEmpty( wp_list_filter( $submenu['woocommerce'] ?? array(), array( 2 => 'perffeed' ) ) );
+		unset( $_GET['s'] );
+	}
+
 	/**
 	 * The notice class follows the header colour.
 	 */

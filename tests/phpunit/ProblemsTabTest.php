@@ -232,6 +232,71 @@ class ProblemsTabTest extends WP_UnitTestCase {
 		$ours = array_filter( $queries, static fn( $q ) => false !== strpos( $q, 'perffeed' ) || false !== strpos( $q, 'wp_posts' ) );
 		$this->assertLessThanOrEqual( 5, count( $ours ), implode( "\n", $queries ) );
 	}
+	/**
+	 * Digits in the search match an item ID and product names that contain them (SPEC §8 F7).
+	 */
+	public function test_search_by_digits_lists_the_id_and_names_containing_them(): void {
+		$first = $this->product( 'Plain thing' );
+		$this->product( 'Mug ' . $first );
+		$this->product( 'Unrelated' );
+		$html = $this->search( (string) $first );
+		$this->assertStringContainsString( 'Plain thing', $html );
+		$this->assertStringContainsString( 'Mug ' . $first, $html );
+		$this->assertStringNotContainsString( 'Unrelated', $html );
+	}
+
+	/**
+	 * The search, a rule filter and paging work together, and the paging links keep them.
+	 */
+	public function test_search_with_filter_and_paging_keeps_all_of_them(): void {
+		$mug = array(
+			'post_type'  => 'product',
+			'post_title' => 'Big mug',
+		);
+		foreach ( self::factory()->post->create_many( 60, $mug ) as $id ) {
+			$this->add( (int) $id, 'gtin-invalid' );
+		}
+		$tea               = $mug;
+		$tea['post_title'] = 'Teapot';
+		$this->add( self::factory()->post->create( $tea ), 'gtin-invalid' );
+		$small               = $mug;
+		$small['post_title'] = 'Small mug';
+		$this->add( self::factory()->post->create( $small ), 'price-missing' );
+
+		// The pager builds its links from the request URI, as in wp-admin (see the product-filter test above).
+		$server                 = $_SERVER;
+		$_SERVER['HTTP_HOST']   = 'example.org';
+		$_SERVER['REQUEST_URI'] = '/wp-admin/admin.php?page=perffeed&tab=problems&view=all&rule=gtin-invalid&s=mug';
+		try {
+			$html = $this->html(
+				array(
+					's'    => 'mug',
+					'view' => 'all',
+					'rule' => 'gtin-invalid',
+				)
+			);
+		} finally {
+			$_SERVER = $server;
+		}
+		$this->assertSame( 50, substr_count( $html, 'perffeed-problem"' ) );
+		$this->assertStringNotContainsString( 'Teapot', $html );
+		$this->assertStringNotContainsString( 'Small mug', $html );
+		preg_match_all( '/href=["\']([^"\']*paged=[^"\']*)["\']/', $html, $links );
+		$this->assertNotEmpty( $links[1] );
+		foreach ( $links[1] as $link ) {
+			$link = html_entity_decode( $link );
+			$this->assertStringContainsString( 's=mug', $link );
+			$this->assertStringContainsString( 'rule=gtin-invalid', $link );
+			$this->assertStringContainsString( 'view=all', $link );
+		}
+	}
+
+	/**
+	 * Make a product with a problem and return its ID.
+	 *
+	 * @param string $title Its name.
+	 * @param string $type  Post type.
+	 */
 	private function product( string $title, string $type = 'product' ): int {
 		$id = self::factory()->post->create(
 			array(

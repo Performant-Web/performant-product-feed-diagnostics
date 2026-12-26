@@ -36,7 +36,10 @@ test( 'Search products narrows the Problems list and Clear search undoes it', as
 	await box.fill( 'Screen A' );
 	await page.getByRole( 'button', { name: 'Search products' } ).click();
 	await expect( page.getByRole( 'link', { name: 'Clear search' } ) ).toBeVisible();
+	// The first test creates Screen A, B and C through the REST API; the Check now run lists them with problems.
+	await expect( page.locator( '.perffeed-screen' ) ).toContainText( 'Screen A' );
 	await expect( page.locator( '.perffeed-screen' ) ).not.toContainText( 'Screen B' );
 	await page.getByRole( 'link', { name: 'Clear search' } ).click();
 	await expect( page.getByRole( 'link', { name: 'Clear search' } ) ).toHaveCount( 0 );
+	await expect( page.locator( '.perffeed-screen' ) ).toContainText( 'Screen B' );
 } );
