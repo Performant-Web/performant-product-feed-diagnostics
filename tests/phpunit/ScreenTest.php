@@ -29,6 +29,7 @@ class ScreenTest extends WP_UnitTestCase {
 	public function tear_down(): void {
 		remove_all_filters( 'perffeed_capability' );
 		delete_option( Run::LAST );
+		$_GET = array();
 		parent::tear_down();
 	}
 
@@ -73,7 +74,6 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertFalse( current_user_can( \Performant\ProductFeedDiagnostics\Plugin::capability() ) );
 		global $submenu;
 		$this->assertEmpty( wp_list_filter( $submenu['woocommerce'] ?? array(), array( 2 => 'perffeed' ) ) );
-		unset( $_GET['s'] );
 	}
 
 	/**
