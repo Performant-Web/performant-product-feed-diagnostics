@@ -140,8 +140,11 @@ class ScheduleTest extends WP_UnitTestCase {
 	 */
 	public function test_fire_starts_a_run_and_queues_the_next( string $runner ): void {
 		$this->use_runner( $runner );
-		$this->simple();
-		$this->simple();
+		// 51 products need two batches at 50 per batch; time must not end a batch first.
+		for ( $i = 0; $i < 51; $i++ ) {
+			$this->simple();
+		}
+		Jobs::register( 'check', array( 'products' => 50, 'items' => 200, 'seconds' => 9999 ) ); // phpcs:ignore
 		$this->set_schedule( 'daily' );
 		CheckJob::batch( 'start' );
 		$run = Run::read();
@@ -149,14 +152,22 @@ class ScheduleTest extends WP_UnitTestCase {
 		$this->assert_due_in( DAY_IN_SECONDS );
 
 		$id = (string) $run['id'];
-		$n  = 0;
+		Jobs::remove( CheckJob::HOOK, array( $id ) );
+		CheckJob::batch( $id );
+		$this->assertSame( 50, Run::read()['items'] );
+		$this->assertTrue( Jobs::pending( CheckJob::HOOK, array( $id ) ) );
+
+		$n = 0;
 		while ( Jobs::pending( CheckJob::HOOK, array( $id ) ) && $n < 200 ) {
 			Jobs::remove( CheckJob::HOOK, array( $id ) );
 			CheckJob::batch( $id );
 			++$n;
 		}
 		$this->assertNull( Run::read() );
-		$this->assertIsArray( get_option( Run::LAST ) );
+		$last = get_option( Run::LAST );
+		$this->assertIsArray( $last );
+		$this->assertSame( 51, $last['items'] );
+		$this->assert_due_in( DAY_IN_SECONDS );
 		$this->assertSame( array(), $this->requests );
 	}
 
@@ -266,6 +277,11 @@ class ScheduleTest extends WP_UnitTestCase {
 			}
 			$before[] = $sql;
 		}
+		$this->assertLessThan(
+			count( $queries ),
+			count( $before ),
+			'No perffeed_run or perffeed_lock_check query was seen, so the budget was not cut at its marker.'
+		);
 		$this->assertNotEmpty( $before );
 		$this->assertLessThanOrEqual( 6, count( $before ), implode( "\n", $before ) );
 	}
