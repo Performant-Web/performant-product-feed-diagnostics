@@ -302,6 +302,76 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'the check stops at 5 items', WP_CLI::$warnings[0] );
 	}
 
+	private function search_product( string $title ): int {
+		$id = self::factory()->post->create(
+			array(
+				'post_type'  => 'product',
+				'post_title' => $title,
+			)
+		);
+		Items::write( $id, $id, 'simple', array( array( 'rule' => 'price-missing', 'level' => 'error', 'detail' => '' ) ), '2026-01-01 00:00:00' );
+		return $id;
+	}
+
+	public function test_list_search_matches_product_names_only(): void {
+		$blue   = $this->search_product( 'Blue Mug' );
+		$red    = $this->search_product( 'Red mug' );
+		$teapot = $this->search_product( 'Teapot' );
+		$this->assertSame( 0, $this->run_cli( 'list_', array( 'search' => 'mug', 'format' => 'json' ) ) );
+		$ids = array_unique( array_map( 'intval', wp_list_pluck( json_decode( WP_CLI::$lines[0], true ), 'product_id' ) ) );
+		sort( $ids );
+		$this->assertSame( array( min( $blue, $red ), max( $blue, $red ) ), $ids );
+		$this->assertNotContains( $teapot, $ids );
+	}
+
+	public function test_list_empty_search_is_no_search(): void {
+		$this->search_product( 'Blue Mug' );
+		$this->run_cli( 'list_', array( 'format' => 'json' ) );
+		$plain = WP_CLI::$lines;
+		$this->assertSame( 0, $this->run_cli( 'list_', array( 'search' => '', 'format' => 'json' ) ) );
+		$this->assertSame( $plain, WP_CLI::$lines );
+	}
+
+	public function test_list_search_with_no_match_is_empty_and_exits_0(): void {
+		$this->search_product( 'Blue Mug' );
+		$this->assertSame( 0, $this->run_cli( 'list_', array( 'search' => 'zzz', 'format' => 'json' ) ) );
+		$this->assertSame( array( '[]' ), WP_CLI::$lines );
+		$this->assertSame( 0, $this->run_cli( 'list_', array( 'search' => 'zzz' ) ) );
+		$this->assertSame( array( 'No problems found.' ), WP_CLI::$lines );
+	}
+
+	public function test_list_search_combines_with_level_and_stays_csv_parseable_past_200(): void {
+		$ids = array();
+		for ( $n = 1; $n <= 250; $n++ ) {
+			$ids[] = $this->search_product( "Mug $n" );
+		}
+		$this->assertSame( 0, $this->run_cli( 'list_', array( 'search' => 'Mug', 'level' => 'error', 'format' => 'json' ) ) );
+		$this->assertNotEmpty( WP_CLI::$warnings );
+		$this->assertStringContainsString( 'Showing problems for the first 200 products that match.', WP_CLI::$warnings[0] );
+		$rows = json_decode( WP_CLI::$lines[0], true );
+		$this->assertSame( array_slice( $ids, -200 ), array_values( array_unique( array_map( 'intval', wp_list_pluck( $rows, 'product_id' ) ) ) ) );
+
+		WP_CLI::reset();
+		$this->assertSame( 0, $this->run_cli( 'list_', array( 'search' => 'Mug', 'format' => 'csv' ) ) );
+		$this->assertCount( 1 + 200, WP_CLI::$lines );
+		foreach ( WP_CLI::$lines as $line ) {
+			$this->assertCount( 8, str_getcsv( $line, ',', '"', '' ) );
+		}
+	}
+
+	public function test_failed_search_exits_1(): void {
+		$this->search_product( 'Blue Mug' );
+		$break = static fn( $sql ) => false !== strpos( $sql, 'LIKE LOWER' ) ? 'SELECT FROM' : $sql;
+		add_filter( 'query', $break );
+		try {
+			$code = $this->run_cli( 'list_', array( 'search' => 'mug' ) );
+		} finally {
+			remove_filter( 'query', $break );
+		}
+		$this->assertSame( 1, $code );
+		$this->assertSame( array( 'The search could not be done.' ), WP_CLI::$errors );
+	}
+
 	private function wipe_lab(): void {
 		FeedLab::reset();
 		$this->lab = array();

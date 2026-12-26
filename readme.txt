@@ -78,7 +78,7 @@ Each rule links to the Google help page that describes it, so you can read Googl
 
 = Can I use it from the command line? =
 
-Yes. `wp performant-feed list` prints the problems found (`--level=error|warning`, `--rule=<rule>`, `--product=<id>`, `--format=table|json|csv`). `wp performant-feed check --product=<id>` checks one product and all its variations now. `wp performant-feed check` with no option runs a whole check in the shell, with a progress bar; it exits 1 if it could not start, was cancelled, stopped, or a product could not be checked. An unknown option value or a product that can't be checked exits with code 2.
+Yes. `wp performant-feed list` prints the problems found (`--level=error|warning`, `--rule=<rule>`, `--product=<id>`, `--search=<text>` for products whose name contains the text, `--format=table|json|csv`). `wp performant-feed check --product=<id>` checks one product and all its variations now. `wp performant-feed check` with no option runs a whole check in the shell, with a progress bar; it exits 1 if it could not start, was cancelled, stopped, or a product could not be checked. An unknown option value or a product that can't be checked exits with code 2.
 
 = How do I ask for help? =
 
@@ -95,6 +95,6 @@ Run `wp performant-feed cleanup --network`, then delete the plugin. It removes t
 * Copy diagnostics at the foot of the screen and in Site Health → Info.
 * WP-CLI: `wp performant-feed cleanup --network` removes the plugin's data from every site of a network.
 * In development.
-* WP-CLI: `wp performant-feed list`, `wp performant-feed check` (a whole run in the shell) and `check --product=<id>`.
+* WP-CLI: `wp performant-feed list` (with `--search=<text>`, the same search as the Problems tab), `wp performant-feed check` (a whole run in the shell) and `check --product=<id>`.
 * A product or variation that is trashed, deleted or unpublished loses its checked rows at once.
 * The Problems tab lists each product or variation with a problem, with its Errors, Warnings and All views, filters by rule and product, and paging.

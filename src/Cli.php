@@ -38,6 +38,9 @@ final class Cli {
 	 * [--product=<id>]
 	 * : Only this product and its variations.
 	 *
+	 * [--search=<text>]
+	 * : Only products whose name contains the text, or whose ID or a variation's ID is the text.
+	 *
 	 * [--format=<format>]
 	 * : table, json or csv.
 	 * ---
@@ -47,6 +50,7 @@ final class Cli {
 	 * ## EXAMPLES
 	 *
 	 *     wp performant-feed list --level=error --format=csv
+	 *     wp performant-feed list --search=mug
 	 *
 	 * @subcommand list
 	 *
@@ -63,7 +67,8 @@ final class Cli {
 		if ( ( '' !== $level && ! in_array( $level, array( 'error', 'warning' ), true ) ) || ( '' !== $rule && ! in_array( $rule, Rules::slugs(), true ) ) || ! in_array( $format, self::FORMATS, true ) || null === $product ) {
 			self::usage( __( 'Use --level=error or warning, a known --rule, --format=table, json or csv, and a --product that is a positive number.', 'performant-product-feed-diagnostics' ) );
 		}
-		self::render( Items::problem_rows( $level, $rule, (int) $product ), $format );
+		$search = self::search_arg( $assoc );
+		self::render( Items::problem_rows( $level, $rule, (int) $product, $search ), $format );
 	}
 
 	/**
@@ -249,6 +254,29 @@ final class Cli {
 			$stored = (string) get_option( Lifecycle::ERROR_OPT, '' );
 			WP_CLI::error( '' !== $stored ? $stored : ( '' !== $error ? $error : __( 'The tables could not be created.', 'performant-product-feed-diagnostics' ) ) );
 		}
+	}
+
+	/**
+	 * The --search match: null for no search ('' is no search). A failed search stops with exit 1;
+	 * more than 200 matching products print a warning on stderr, so csv and json stay parseable.
+	 *
+	 * @param array<string, mixed> $assoc Options.
+	 * @return array{ids: array<int>, item: int, more: bool, failed: bool}|null
+	 */
+	private static function search_arg( array $assoc ): ?array {
+		$text = Search::text( $assoc['search'] ?? '' );
+		if ( '' === $text ) {
+			return null;
+		}
+		$match = Search::match( $text );
+		if ( $match['failed'] ) {
+			WP_CLI::error( __( 'The search could not be done.', 'performant-product-feed-diagnostics' ) );
+		}
+		if ( $match['more'] ) {
+			/* translators: %d: 200 */
+			WP_CLI::warning( sprintf( __( 'Showing problems for the first %d products that match. Search for more of the name to narrow it.', 'performant-product-feed-diagnostics' ), Search::MAX_IDS ) );
+		}
+		return $match;
 	}
 
 	/**
