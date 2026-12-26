@@ -43,6 +43,21 @@ final class Schedule {
 	}
 
 	/**
+	 * The plain-text line under the control (SPEC §8 F8).
+	 */
+	public static function line(): string {
+		if ( ! isset( self::INTERVALS[ Sources::settings()['schedule'] ] ) ) {
+			return __( 'Not scheduled. Press Check now on the Problems tab to check.', 'performant-product-feed-diagnostics' );
+		}
+		$next = self::next();
+		if ( null === $next ) {
+			return __( 'No check is scheduled. Save this setting to schedule it.', 'performant-product-feed-diagnostics' );
+		}
+		/* translators: %s: date and time of the next scheduled check. */
+		return sprintf( __( 'Next check: %s', 'performant-product-feed-diagnostics' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $next ) );
+	}
+
+	/**
 	 * The job runner reached a scheduled start: queue the next one, then start a run.
 	 */
 	public static function fire(): void {

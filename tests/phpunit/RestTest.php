@@ -13,6 +13,7 @@ use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
 use Performant\ProductFeedDiagnostics\Jobs\Run;
 use Performant\ProductFeedDiagnostics\Core\Events;
 use Performant\ProductFeedDiagnostics\Lifecycle;
+use Performant\ProductFeedDiagnostics\Schedule;
 use Performant\ProductFeedDiagnostics\Sources;
 use WP_REST_Request;
 use WP_UnitTestCase;
@@ -236,6 +237,84 @@ class RestTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( 200, $same->get_status() );
 		$this->assertFalse( Sources::settings()['keep_data'] );
+	}
+
+	public function test_settings_schedule_daily_weekly_off(): void {
+		$this->admin();
+		$response = $this->post_settings( array( 'schedule' => 'daily' ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'daily', Sources::settings()['schedule'] );
+		$this->assertStringStartsWith( 'Next check:', $response->get_data()['schedule_line'] );
+		$this->assertEqualsWithDelta( time() + DAY_IN_SECONDS, Schedule::next(), 10 );
+		$this->assertNull( Run::read() );
+		$this->post_settings( array( 'schedule' => 'weekly' ) );
+		$this->assertEqualsWithDelta( time() + WEEK_IN_SECONDS, Schedule::next(), 10 );
+		$this->post_settings( array( 'schedule' => 'off' ) );
+		$this->assertNull( Schedule::next() );
+	}
+
+	public function test_settings_schedule_rejects_monthly(): void {
+		$this->admin();
+		$this->post_settings( array( 'keep_data' => true ) );
+		$before   = get_option( Sources::OPTION );
+		$response = $this->post_settings( array( 'schedule' => 'monthly' ) );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'perffeed_invalid_schedule', $response->get_data()['code'] );
+		$this->assertSame( $before, get_option( Sources::OPTION ) );
+	}
+
+	public function test_settings_schedule_during_a_run(): void {
+		$this->admin();
+		$this->call( 'POST', '/check' );
+		$this->assertSame( 200, $this->post_settings( array( 'schedule' => 'daily' ) )->get_status() );
+		$this->assertSame( 'daily', Sources::settings()['schedule'] );
+		$before = get_option( Sources::OPTION );
+		$busy   = $this->post_settings(
+			array(
+				'schedule'    => 'weekly',
+				'gtin_source' => 'meta:_my_gtin',
+			)
+		);
+		$this->assertSame( 409, $busy->get_status() );
+		$this->assertSame( 'perffeed_busy', $busy->get_data()['code'] );
+		$this->assertSame( $before, get_option( Sources::OPTION ) );
+	}
+
+	public function test_settings_schedule_when_the_job_runner_cannot_queue(): void {
+		$this->admin();
+		Jobs::use_runner( Jobs::WP );
+		add_filter( 'pre_schedule_event', '__return_false' );
+		$response = $this->post_settings( array( 'schedule' => 'daily' ) );
+		remove_filter( 'pre_schedule_event', '__return_false' );
+		Jobs::use_runner( null );
+		$this->assertSame( 500, $response->get_status() );
+		$this->assertSame( 'perffeed_cannot_schedule', $response->get_data()['code'] );
+		$this->assertSame( 'off', Sources::settings()['schedule'] );
+		$this->assertNull( Schedule::next() );
+	}
+
+	public function test_settings_schedule_query_budget(): void {
+		Jobs::use_runner( Jobs::WP ); // Action Scheduler's own lookups add about 12 queries that we can't trim.
+		$this->admin();
+		$this->post_settings( array( 'schedule' => 'weekly' ) );
+		$queries = array();
+		$src     = dirname( __DIR__, 2 ) . '/src/';
+		add_filter(
+			'query',
+			static function ( $sql ) use ( &$queries, $src ) {
+				foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) as $frame ) { // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+					if ( isset( $frame['file'] ) && 0 === strpos( $frame['file'], $src ) ) {
+						$queries[] = $sql;
+						break;
+					}
+				}
+				return $sql;
+			}
+		);
+		$this->post_settings( array( 'schedule' => 'daily' ) );
+		remove_all_filters( 'query' );
+		Jobs::use_runner( null );
+		$this->assertLessThanOrEqual( 8, count( $queries ), implode( "\n", $queries ) );
 	}
 
 	public function test_registration_is_the_only_rest_callback_and_runs_no_query(): void {

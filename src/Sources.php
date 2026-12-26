@@ -68,11 +68,14 @@ final class Sources {
 	 * Save any subset of the settings (SPEC §8 F3). Nothing is stored unless every given source is valid and,
 	 * for the three controls, no check is running.
 	 *
-	 * @param array<string, mixed> $changes brand_source, gtin_source, warn_missing_gtin, keep_data; others are ignored.
+	 * @param array<string, mixed> $changes brand_source, gtin_source, warn_missing_gtin, keep_data, schedule; others are ignored.
 	 * @return array<string, mixed>|WP_Error The stored settings.
 	 */
 	public static function save( array $changes ) {
-		$changes = array_intersect_key( $changes, array_flip( array( 'brand_source', 'gtin_source', 'warn_missing_gtin', 'keep_data' ) ) );
+		$changes = array_intersect_key( $changes, array_flip( array( 'brand_source', 'gtin_source', 'warn_missing_gtin', 'keep_data', 'schedule' ) ) );
+		if ( isset( $changes['schedule'] ) && ( ! is_string( $changes['schedule'] ) || ! in_array( $changes['schedule'], array( 'off', 'daily', 'weekly' ), true ) ) ) {
+			return Routes::error( 'perffeed_invalid_schedule', __( 'Choose Off, Daily or Weekly.', 'performant-product-feed-diagnostics' ), 400 );
+		}
 		foreach ( array( 'brand', 'gtin' ) as $group ) {
 			$value = $changes[ $group . '_source' ] ?? null;
 			if ( isset( $changes[ $group . '_source' ] ) && ( ! is_string( $value ) || ! self::validate( $group, $value ) ) ) {
@@ -86,7 +89,13 @@ final class Sources {
 		if ( $sources && null !== Run::read() ) {
 			return Routes::error( 'perffeed_busy', __( 'The sources can\'t be changed while a check runs.', 'performant-product-feed-diagnostics' ), 409 );
 		}
-		if ( ! $changed ) {
+		$cannot_schedule = isset( $changes['schedule'] ) && ! Schedule::apply( $changes['schedule'] );
+		if ( $cannot_schedule ) {
+			Schedule::apply( 'off' );
+			$changes['schedule'] = 'off';
+			$changed             = array_diff_assoc( $changes, $current );
+		}
+		if ( ! $changed && ! $cannot_schedule ) {
 			return $current;
 		}
 		$settings = array_merge( $current, $changed );
@@ -103,8 +112,12 @@ final class Sources {
 				'gtin_source'       => self::kind( $settings['gtin_source'] ),
 				'warn_missing_gtin' => $settings['warn_missing_gtin'] ? 'yes' : 'no',
 				'keep_data'         => $settings['keep_data'] ? 'yes' : 'no',
+				'schedule'          => $settings['schedule'],
 			)
 		);
+		if ( $cannot_schedule ) {
+			return Routes::error( 'perffeed_cannot_schedule', __( 'A check can\'t be scheduled on this site. Use `wp performant-feed check` from the server\'s own scheduler.', 'performant-product-feed-diagnostics' ), 500 );
+		}
 		return self::settings();
 	}
 
