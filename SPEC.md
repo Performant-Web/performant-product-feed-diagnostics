@@ -551,9 +551,9 @@ No transient, no user meta, no post meta, no file.
 | A whole run on the large fixture (2,000 products with variations, QUALITY.md §4) | finishes; every batch inside its limits; peak memory recorded | nightly |
 | Autoloaded options | one value (`perffeed_db_version`), under 100 bytes | autoload test (STANDARDS §4.3) |
 | Problems tab with a search (v0.2, F7) | one more query than the same view without a search (the product-title query): 15 or fewer on a single site, 17 on multisite; the same times as without; at most 200 product IDs used; no product object loaded | the same fixture, with a search that matches 200 products at 5,000 and at 50,000 rows |
-| Scheduled start (v0.2, F8) | does not run on a page load; when it fires in the job runner: 6 queries of ours or fewer, no HTTP request from our code, then the F1 batches within their limits | job runner test |
+| Scheduled start (v0.2, F8) | does not run on a page load; when it fires in the job runner: 6 queries of ours or fewer on plain WP-Cron, and on Action Scheduler 7 or fewer, 8 on multisite (the same, plus its own lookup and queue; 7 as measured on its first run there), no HTTP request from our code, then the F1 batches within their limits | job runner test |
 | An idle site, `schedule` off (v0.2) | unchanged: no scheduled job of ours. With `schedule` on: one pending start, and nothing else | cron-list and Action Scheduler list test |
-| Saving the Sources tab with `schedule` (v0.2) | at most 8 added queries | a test on the save request |
+| Saving the Sources tab with `schedule` (v0.2) | at most 8 added queries on plain WP-Cron; on Action Scheduler the same plus its own cancel and queue: 16 or fewer, 17 on multisite (as measured on #131). Only one start is ever pending, so the save cancels it with one `as_unschedule_action()` | a test on the save request, on each runner |
 
 On multisite, each request in which a write path of ours or the box runs adds one query for the network option `perffeed_cleaned` (§11), on top of the counts above; the multisite suite counts it.
 

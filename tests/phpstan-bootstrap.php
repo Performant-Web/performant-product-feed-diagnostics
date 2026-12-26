@@ -129,3 +129,10 @@ function as_get_scheduled_actions( $args = array(), $return_format = 'objects' )
  */
 function as_unschedule_all_actions( $hook, $args = array() ): void {
 }
+/**
+ * @param string $hook  Hook.
+ * @param array  $args  Arguments.
+ * @param string $group Group.
+ */
+function as_unschedule_action( $hook, $args = null, $group = '' ): void {
+}

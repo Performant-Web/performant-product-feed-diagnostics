@@ -247,8 +247,27 @@ class ScheduleTest extends WP_UnitTestCase {
 		$this->assertSame( 'weekly', Sources::settings()['schedule'] );
 	}
 
-	public function test_fire_query_budget(): void {
-		$this->use_runner( Jobs::WP );
+	/**
+	 * The start's budget before start() on each runner (SPEC §10): plain WP-Cron as written; on Action Scheduler, its own lookup and queue on top.
+	 *
+	 * @return array<string, array{string, int}>
+	 */
+	public static function fire_budgets(): array {
+		return array(
+			'wp-cron'          => array( Jobs::WP, 6 ),
+			'action scheduler' => array( Jobs::AS, 7 ),
+		);
+	}
+
+	/**
+	 * The start adds at most the budget of queries of ours before start() on each runner.
+	 *
+	 * @dataProvider fire_budgets
+	 * @param string $runner Runner.
+	 * @param int    $budget Most queries of ours before start() on this runner.
+	 */
+	public function test_fire_query_budget( string $runner, int $budget ): void {
+		$this->use_runner( $runner );
 		$this->simple();
 		$this->set_schedule( 'daily' );
 		$this->assertSame( 202, CheckJob::start()['status'] ); // A run in progress stubs start().
@@ -283,6 +302,7 @@ class ScheduleTest extends WP_UnitTestCase {
 			'No perffeed_run or perffeed_lock_check query was seen, so the budget was not cut at its marker.'
 		);
 		$this->assertNotEmpty( $before );
-		$this->assertLessThanOrEqual( 6, count( $before ), implode( "\n", $before ) );
+		// On multisite the box's perffeed_cleaned read adds one query (SPEC §10).
+		$this->assertLessThanOrEqual( $budget + ( is_multisite() ? 1 : 0 ), count( $before ), implode( "\n", $before ) );
 	}
 }
