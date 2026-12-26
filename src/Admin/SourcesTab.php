@@ -8,6 +8,7 @@
 namespace Performant\ProductFeedDiagnostics\Admin;
 
 use Performant\ProductFeedDiagnostics\Jobs\Run;
+use Performant\ProductFeedDiagnostics\Schedule;
 use Performant\ProductFeedDiagnostics\Sources;
 
 /**
@@ -45,6 +46,23 @@ final class SourcesTab {
 		echo '</fieldset></td></tr></tbody></table>';
 
 		echo '<p><button type="submit" class="button button-primary"' . $disabled . '>' . esc_html__( 'Save changes', 'performant-product-feed-diagnostics' ) . '</button></p></form>'; // phpcs:ignore WordPress.Security.EscapeOutput -- $disabled is a literal.
+		self::schedule( $settings['schedule'] );
+	}
+
+	/**
+	 * The Check automatically control: its own form, so it stays savable while a check runs (SPEC §8 F8).
+	 *
+	 * @param string $stored The stored schedule: off, daily or weekly.
+	 */
+	private static function schedule( string $stored ): void {
+		echo '<form id="perffeed-schedule" data-perffeed-form="schedule" data-saved="' . esc_attr__( 'Changes saved.', 'performant-product-feed-diagnostics' ) . '"><table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th scope="row">' . esc_html__( 'Check automatically', 'performant-product-feed-diagnostics' ) . '</th><td><fieldset>';
+		self::radio( 'schedule', 'off', __( 'Off', 'performant-product-feed-diagnostics' ), 'off' === $stored, '' );
+		self::radio( 'schedule', 'daily', __( 'Daily', 'performant-product-feed-diagnostics' ), 'daily' === $stored, '' );
+		self::radio( 'schedule', 'weekly', __( 'Weekly', 'performant-product-feed-diagnostics' ), 'weekly' === $stored, '' );
+		echo '<p id="perffeed-schedule-line">' . esc_html( Schedule::line() ) . '</p>';
+		echo '</fieldset></td></tr></tbody></table>';
+		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Save changes', 'performant-product-feed-diagnostics' ) . '</button></p></form>';
 	}
 
 	/**

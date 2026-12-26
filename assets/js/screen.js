@@ -83,6 +83,12 @@
 		if ( form.dataset.perffeedForm === 'foot' ) {
 			return { keep_data: field( form, 'keep_data' ).checked };
 		}
+		if ( form.dataset.perffeedForm === 'schedule' ) {
+			const choice = form.querySelector(
+				'input[name="schedule"]:checked'
+			);
+			return { schedule: choice ? choice.value : undefined };
+		}
 		return {
 			brand_source: source( form, 'brand' ),
 			gtin_source: source( form, 'gtin' ),
@@ -101,6 +107,36 @@
 		box.replaceChildren( notice );
 	}
 
+	function showSaved( message ) {
+		const box = document.getElementById( 'perffeed-settings-notice' );
+		if ( ! box ) {
+			return;
+		}
+		const notice = document.createElement( 'div' );
+		notice.className = 'notice notice-success inline';
+		const text = document.createElement( 'p' );
+		text.textContent = message;
+		notice.appendChild( text );
+		box.replaceChildren( notice );
+	}
+
+	function scheduleSaved( form, response ) {
+		document.getElementById( 'perffeed-schedule-line' ).textContent =
+			( response && response.schedule_line ) || '';
+		showSaved( form.dataset.saved || '' );
+	}
+
+	function scheduleFailed( form, error ) {
+		const message = ( error && error.message ) || '';
+		showError( message );
+		const off = form.querySelector( 'input[name="schedule"][value="off"]' );
+		if ( off ) {
+			off.checked = true;
+		}
+		document.getElementById( 'perffeed-schedule-line' ).textContent =
+			message;
+	}
+
 	root.querySelectorAll( 'form[data-perffeed-form]' ).forEach(
 		function ( form ) {
 			form.addEventListener( 'submit', function ( event ) {
@@ -110,10 +146,18 @@
 					method: 'POST',
 					data: settingsOf( form ),
 				} ).then(
-					function () {
+					function ( response ) {
+						if ( form.dataset.perffeedForm === 'schedule' ) {
+							scheduleSaved( form, response );
+							return;
+						}
 						window.location.reload();
 					},
 					function ( error ) {
+						if ( form.dataset.perffeedForm === 'schedule' ) {
+							scheduleFailed( form, error );
+							return;
+						}
 						showError( ( error && error.message ) || '' );
 					}
 				);
