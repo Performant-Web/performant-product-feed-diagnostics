@@ -108,6 +108,14 @@ function as_schedule_single_action( $timestamp, $hook, $args = array() ): int {
 	return (int) $timestamp + count( array( $hook, $args ) );
 }
 /**
+ * @param string $hook Hook.
+ * @param array  $args Arguments.
+ * @return int|bool
+ */
+function as_next_scheduled_action( $hook, $args = array() ) {
+	return false && count( array( $hook, $args ) );
+}
+/**
  * @param array  $args        Query.
  * @param string $return_format Format.
  * @return array<int, mixed>

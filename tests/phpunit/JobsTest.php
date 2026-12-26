@@ -80,6 +80,20 @@ class JobsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * When a pending batch is due.
+	 *
+	 * @dataProvider runners
+	 * @param string $runner Runner.
+	 */
+	public function test_next( string $runner ): void {
+		Jobs::use_runner( $runner );
+		$this->assertNull( Jobs::next( self::HOOK, array( 1 ) ) );
+		Jobs::queue( self::HOOK, array( 1 ), 600 );
+		$this->assertEqualsWithDelta( time() + 600, Jobs::next( self::HOOK, array( 1 ) ), 5 );
+		$this->assertNull( Jobs::next( self::HOOK, array( 2 ) ) );
+	}
+
+	/**
 	 * Nothing recurring.
 	 *
 	 * @dataProvider runners

@@ -109,6 +109,19 @@ final class Jobs {
 	}
 
 	/**
+	 * When a pending batch with these arguments is due.
+	 *
+	 * @param string $hook  Hook.
+	 * @param array  $args  Arguments.
+	 * @return int|null Unix time, or null when none is pending (or it is already running).
+	 * @phpstan-param list<mixed> $args
+	 */
+	public static function next( string $hook, array $args ): ?int {
+		$when = self::uses_action_scheduler() ? as_next_scheduled_action( $hook, $args ) : wp_next_scheduled( $hook, $args );
+		return is_int( $when ) ? $when : null;
+	}
+
+	/**
 	 * Remove a pending batch.
 	 *
 	 * @param string $hook  Hook.
