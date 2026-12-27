@@ -42,6 +42,8 @@ class MultisiteTest extends WP_UnitTestCase {
 
 	public function tear_down() {
 		Jobs::use_runner( null );
+		remove_action( 'transition_post_status', array( Recheck::class, 'on_transition' ), 10 );
+		remove_action( 'before_delete_post', array( Recheck::class, 'on_delete' ), 10 );
 		remove_all_filters( 'query' );
 		parent::tear_down();
 	}
@@ -112,6 +114,12 @@ class MultisiteTest extends WP_UnitTestCase {
 		$wpdb->query( "DROP TABLE IF EXISTS {$items}, " . $wpdb->get_blog_prefix( $id ) . 'perffeed_problems' );
 		switch_to_blog( $id );
 		$this->assertFalse( $this->exists( $items ) );
+
+		// The hooks only exist in admin; without them the guard below proves nothing.
+		set_current_screen( 'edit-product' );
+		Recheck::register();
+		$this->assertNotFalse( has_action( 'transition_post_status', array( Recheck::class, 'on_transition' ) ) );
+		$this->assertNotFalse( has_action( 'before_delete_post', array( Recheck::class, 'on_delete' ) ) );
 
 		$product = $this->product();
 		wp_trash_post( $product );
