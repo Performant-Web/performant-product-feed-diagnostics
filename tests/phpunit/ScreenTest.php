@@ -8,6 +8,8 @@
 namespace Performant\ProductFeedDiagnostics\Tests;
 
 use Performant\ProductFeedDiagnostics\Admin\Screen;
+use Performant\ProductFeedDiagnostics\Jobs\CheckJob;
+use Performant\ProductFeedDiagnostics\Core\Jobs;
 use Performant\ProductFeedDiagnostics\Jobs\Run;
 use Performant\ProductFeedDiagnostics\Lifecycle;
 use WP_UnitTestCase;
@@ -151,6 +153,19 @@ class ScreenTest extends WP_UnitTestCase {
 		$html = $this->html();
 		$this->assertLessThanOrEqual( is_multisite() ? 16 : 14, $wpdb->num_queries - $before );
 		$this->assertStringContainsString( 'perffeed-header', $html );
+	}
+
+	public function test_loading_the_screen_resumes_a_dead_run(): void {
+		CheckJob::start();
+		$run            = Run::read();
+		$run['current'] = 99;
+		Run::write( $run );
+		$args = array( (string) $run['id'] );
+		Jobs::remove( CheckJob::HOOK, $args );
+		$this->assertFalse( Jobs::pending( CheckJob::HOOK, $args ) );
+		Screen::load();
+		$this->assertTrue( Jobs::pending( CheckJob::HOOK, $args ) );
+		CheckJob::cancel();
 	}
 
 	public function test_the_script_loads_on_our_screen_only(): void {
