@@ -195,6 +195,8 @@ class ScreenBudgetTest extends WP_UnitTestCase {
 		remove_all_filters( 'query' );
 		fwrite( STDERR, sprintf( "screen %d rows, %s: %.0f ms\n", $rows, $label, $ms ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$budget = ( isset( $get['s'] ) ? 1 : 0 ) + ( is_multisite() ? 16 : 14 );
+		// A capture that saw nothing would pass the budget below, so require at least one query first.
+		$this->assertGreaterThan( 0, count( $queries ), "No queries were captured for {$label}." );
 		$this->assertLessThanOrEqual( $budget, count( $queries ), implode( "\n", $queries ) );
 		return $html;
 	}
