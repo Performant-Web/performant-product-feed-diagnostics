@@ -1,4 +1,10 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+import { testsCli } from './utils/debug-log';
+
+// A fresh site has no run: earlier specs leave one, and the empty state is what a new store sees.
+test.beforeAll( () => {
+	testsCli( 'wp option delete perffeed_run perffeed_last_run' );
+} );
 
 // The screen's main flow (SPEC §8 F5, F1): empty state, Check now, progress, the green line.
 test( 'Check now runs a check and shows the green line', async ( { admin, page, requestUtils } ) => {
@@ -10,10 +16,26 @@ test( 'Check now runs a check and shows the green line', async ( { admin, page, 
 		} );
 	}
 	const errors: string[] = [];
-	page.on( 'console', ( message ) => message.type() === 'error' && ! message.text().includes( 'net::ERR' ) && errors.push( message.text() ) );
+	const failed: string[] = [];
+	page.on( 'console', ( message ) => {
+		// The admin bar's avatar from secure.gravatar.com is core's, not ours; the sandbox refuses it.
+		const url = message.location()?.url ?? '';
+		if ( message.type() === 'error' && ! url.includes( 'secure.gravatar.com/avatar/' ) ) {
+			errors.push( message.text() );
+		}
+	} );
+	page.on( 'response', ( response ) => {
+		if ( response.url().includes( '/wp-json/performant-feed/v1/' ) && response.status() >= 400 ) {
+			failed.push( `${ response.status() } ${ response.url() }` );
+		}
+	} );
 
 	await admin.visitAdminPage( 'admin.php', 'page=perffeed' );
 	await expect( page.getByRole( 'heading', { name: 'Product Feed Diagnostics' } ) ).toBeVisible();
+	await expect( page.locator( '#perffeed-header' ) ).toContainText(
+		"Nothing checked yet. Check now reads every published product in this store and compares it with Google's product data rules. Nothing leaves this site."
+	);
+	await expect( page.getByRole( 'button', { name: 'Check now' } ) ).toBeVisible();
 	await page.getByRole( 'button', { name: 'Check now' } ).click();
 	await expect( page.locator( '#perffeed-progress' ) ).toBeVisible();
 
@@ -27,6 +49,7 @@ test( 'Check now runs a check and shows the green line', async ( { admin, page, 
 	await expect( page.locator( '#perffeed-header.notice-success' ) ).toBeVisible();
 	await expect( page.locator( '#perffeed-header' ) ).toContainText( /Last check .*: \d+ products checked\./ );
 	expect( errors ).toEqual( [] );
+	expect( failed ).toEqual( [] );
 } );
 
 // The search box (SPEC §8 F7): type, search, see the matches and Clear search, clear it.
