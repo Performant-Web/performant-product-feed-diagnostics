@@ -32,7 +32,7 @@ final class Items {
 	private static function run( string $sql ): bool {
 		global $wpdb;
 		$suppressed = $wpdb->suppress_errors( true );
-		$result     = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Prepared by the caller, our own tables.
+		$result     = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Every caller passes a prepared statement.
 		$wpdb->suppress_errors( $suppressed );
 		return false !== $result;
 	}
@@ -68,8 +68,8 @@ final class Items {
 			'error' === ( $problem['level'] ?? '' ) ? ++$errors : ++$warns;
 		}
 
-		$ok = self::run( $wpdb->prepare( "REPLACE INTO {$items} (item_id, product_id, kind, errors, warnings, checked) VALUES (%d, %d, %s, %d, %d, %s)", $item_id, $product_id, $kind, min( $errors, 255 ), min( $warns, 255 ), $checked ) ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- Our table names.
-			&& self::run( $wpdb->prepare( "DELETE FROM {$probs} WHERE item_id = %d", $item_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table name.
+		$ok = self::run( $wpdb->prepare( 'REPLACE INTO %i (item_id, product_id, kind, errors, warnings, checked) VALUES (%d, %d, %s, %d, %d, %s)', $items, $item_id, $product_id, $kind, min( $errors, 255 ), min( $warns, 255 ), $checked ) )
+			&& self::run( $wpdb->prepare( 'DELETE FROM %i WHERE item_id = %d', $probs, $item_id ) );
 
 		if ( $ok && $problems ) {
 			$rows = array();
@@ -162,8 +162,8 @@ final class Items {
 		$probs = Lifecycle::problems_table();
 		$not   = $keep_ids ? ' AND i.item_id NOT IN (' . self::int_list( $keep_ids ) . ')' : '';
 
-		return self::run( $wpdb->prepare( "DELETE p FROM {$probs} p INNER JOIN {$items} i ON i.item_id = p.item_id WHERE i.product_id = %d AND i.kind = 'variation'{$not}", $product_id ) ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table names and int list.
-			&& self::run( $wpdb->prepare( "DELETE i FROM {$items} i WHERE i.product_id = %d AND i.kind = 'variation'{$not}", $product_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table name and int list.
+		return self::run( $wpdb->prepare( "DELETE p FROM %i p INNER JOIN %i i ON i.item_id = p.item_id WHERE i.product_id = %d AND i.kind = 'variation'", $probs, $items, $product_id ) . $not ) // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $not is an int list.
+			&& self::run( $wpdb->prepare( "DELETE i FROM %i i WHERE i.product_id = %d AND i.kind = 'variation'", $items, $product_id ) . $not ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $not is an int list.
 	}
 
 	/**
@@ -179,7 +179,7 @@ final class Items {
 		}
 		global $wpdb;
 		$suppressed = $wpdb->suppress_errors( true );
-		$ids        = $wpdb->get_col( $wpdb->prepare( 'SELECT item_id FROM ' . Lifecycle::items_table() . ' WHERE checked < %s ORDER BY item_id LIMIT %d', $before, max( 1, $limit ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table.
+		$ids        = $wpdb->get_col( $wpdb->prepare( 'SELECT item_id FROM %i WHERE checked < %s ORDER BY item_id LIMIT %d', Lifecycle::items_table(), $before, max( 1, $limit ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table.
 		$failed     = '' !== $wpdb->last_error;
 		$wpdb->suppress_errors( $suppressed );
 		if ( $failed ) {
@@ -206,7 +206,7 @@ final class Items {
 			return 0;
 		}
 		global $wpdb;
-		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Lifecycle::items_table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table.
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', Lifecycle::items_table() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our table.
 	}
 
 	/**
@@ -219,7 +219,7 @@ final class Items {
 			return false;
 		}
 		global $wpdb;
-		return (bool) $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM ' . Lifecycle::items_table() . " WHERE item_id = %d AND kind IN ('simple', 'variable') LIMIT 1", $product_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table.
+		return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM %i WHERE item_id = %d AND kind IN ('simple', 'variable') LIMIT 1", Lifecycle::items_table(), $product_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table.
 	}
 
 	/**
@@ -236,7 +236,7 @@ final class Items {
 			return $counts;
 		}
 		global $wpdb;
-		$row = $wpdb->get_row( 'SELECT COUNT(DISTINCT CASE WHEN errors > 0 THEN product_id END) AS errors, COUNT(DISTINCT CASE WHEN warnings > 0 THEN product_id END) AS warnings FROM ' . Lifecycle::items_table(), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table.
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT COUNT(DISTINCT CASE WHEN errors > 0 THEN product_id END) AS errors, COUNT(DISTINCT CASE WHEN warnings > 0 THEN product_id END) AS warnings FROM %i', Lifecycle::items_table() ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our table.
 		if ( $row ) {
 			$counts['errors']   = (int) $row['errors'];
 			$counts['warnings'] = (int) $row['warnings'];
@@ -254,7 +254,7 @@ final class Items {
 			return array();
 		}
 		global $wpdb;
-		return self::pairs( $wpdb->get_results( 'SELECT rule AS k, COUNT(*) AS n FROM ' . Lifecycle::problems_table() . ' GROUP BY rule', ARRAY_A ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table.
+		return self::pairs( $wpdb->get_results( $wpdb->prepare( 'SELECT rule AS k, COUNT(*) AS n FROM %i GROUP BY rule', Lifecycle::problems_table() ), ARRAY_A ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our table.
 	}
 
 	/**
@@ -273,7 +273,7 @@ final class Items {
 		global $wpdb;
 		$items = Lifecycle::items_table();
 		$probs = Lifecycle::problems_table();
-		$rows  = $wpdb->get_results( "SELECT 'kind' AS t, kind AS k, COUNT(*) AS n FROM {$items} GROUP BY kind UNION ALL SELECT 'rule', rule, COUNT(*) FROM {$probs} GROUP BY rule", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our tables, named by Lifecycle; one query for both counts.
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT 'kind' AS t, kind AS k, COUNT(*) AS n FROM %i GROUP BY kind UNION ALL SELECT 'rule', rule, COUNT(*) FROM %i GROUP BY rule", $items, $probs ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- One query for both counts.
 		foreach ( (array) $rows as $row ) {
 			if ( 'kind' === $row['t'] ) {
 				$counts['kinds'][ $row['k'] ] = (int) $row['n'];
@@ -294,7 +294,7 @@ final class Items {
 			return array();
 		}
 		global $wpdb;
-		return self::pairs( $wpdb->get_results( 'SELECT kind AS k, COUNT(*) AS n FROM ' . Lifecycle::items_table() . ' GROUP BY kind', ARRAY_A ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table.
+		return self::pairs( $wpdb->get_results( $wpdb->prepare( 'SELECT kind AS k, COUNT(*) AS n FROM %i GROUP BY kind', Lifecycle::items_table() ), ARRAY_A ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our table.
 	}
 
 	/**
@@ -312,7 +312,7 @@ final class Items {
 			'all'      => '( errors > 0 OR warnings > 0 )',
 		)[ $view ] ?? 'errors > 0';
 		if ( '' !== $rule ) {
-			$where .= $wpdb->prepare( ' AND item_id IN ( SELECT item_id FROM ' . Lifecycle::problems_table() . ' WHERE rule = %s )', $rule ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Our table.
+			$where .= $wpdb->prepare( ' AND item_id IN ( SELECT item_id FROM %i WHERE rule = %s )', Lifecycle::problems_table(), $rule );
 		}
 		if ( $product > 0 ) {
 			$where .= $wpdb->prepare( ' AND product_id = %d', $product );
@@ -339,8 +339,9 @@ final class Items {
 		$per_page = max( 1, $per_page );
 		$offset   = max( 0, $page - 1 ) * $per_page;
 		$where    = self::view_where( $view, $rule, $product, $search );
-		$sql      = 'SELECT item_id, product_id, kind, errors, warnings, checked FROM ' . Lifecycle::items_table() . ' WHERE ' . $where . $wpdb->prepare( ' ORDER BY product_id DESC, item_id ASC LIMIT %d OFFSET %d', $per_page, $offset );
-		$rows     = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table, $where is prepared.
+		$head     = $wpdb->prepare( 'SELECT item_id, product_id, kind, errors, warnings, checked FROM %i WHERE ', Lifecycle::items_table() );
+		$tail     = $wpdb->prepare( ' ORDER BY product_id DESC, item_id ASC LIMIT %d OFFSET %d', $per_page, $offset );
+		$rows     = $wpdb->get_results( $head . $where . $tail, ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where is built by view_where(), every value prepared.
 		return is_array( $rows ) ? $rows : array();
 	}
 
@@ -358,7 +359,7 @@ final class Items {
 		}
 		global $wpdb;
 		$where = self::view_where( $view, $rule, $product, $search );
-		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . Lifecycle::items_table() . ' WHERE ' . $where ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table, $where is prepared.
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE ', Lifecycle::items_table() ) . $where ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where is built by view_where(), every value prepared.
 	}
 
 	/**
@@ -386,10 +387,10 @@ final class Items {
 			$where[] = $wpdb->prepare( 'p.product_id = %d', $product );
 		}
 		$extra = Search::condition( $search, 'p.' );
-		$sql   = 'SELECT p.product_id, p.item_id, i.kind, COALESCE( po.post_title, \'\' ) AS name, p.rule, p.level, p.detail, i.checked FROM ' . Lifecycle::problems_table() . ' p INNER JOIN ' . Lifecycle::items_table() . " i ON i.item_id = p.item_id LEFT JOIN {$wpdb->posts} po ON po.ID = p.product_id";
+		$sql   = $wpdb->prepare( "SELECT p.product_id, p.item_id, i.kind, COALESCE( po.post_title, '' ) AS name, p.rule, p.level, p.detail, i.checked FROM %i p INNER JOIN %i i ON i.item_id = p.item_id LEFT JOIN %i po ON po.ID = p.product_id", Lifecycle::problems_table(), Lifecycle::items_table(), $wpdb->posts );
 		$sql  .= $where ? ' WHERE ' . implode( ' AND ', $where ) . $extra : ( '' !== $extra ? ' WHERE 1 = 1' . $extra : '' );
 		$sql  .= ' ORDER BY p.product_id ASC, p.item_id ASC, p.rule ASC';
-		$rows  = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our tables, every value prepared.
+		$rows  = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Every value prepared; PluginCheck: the SQL is built from prepared parts only.
 		return is_array( $rows ) ? $rows : array();
 	}
 
@@ -404,7 +405,7 @@ final class Items {
 			return array();
 		}
 		global $wpdb;
-		$rows = $wpdb->get_results( 'SELECT item_id, rule, level, detail FROM ' . Lifecycle::problems_table() . ' WHERE item_id IN (' . self::int_list( $item_ids ) . ') ORDER BY item_id, id', ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table, an int list.
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT item_id, rule, level, detail FROM %i WHERE item_id IN (', Lifecycle::problems_table() ) . self::int_list( $item_ids ) . ') ORDER BY item_id, id', ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- int_list() casts every ID to int.
 		$out  = array();
 		foreach ( (array) $rows as $row ) {
 			$out[ (int) $row['item_id'] ][] = array(
@@ -428,8 +429,7 @@ final class Items {
 			return array();
 		}
 		global $wpdb;
-		$sql  = 'SELECT i.item_id, i.kind, i.checked, p.rule, p.level, p.detail, v.post_excerpt AS excerpt FROM ' . Lifecycle::items_table() . ' i LEFT JOIN ' . Lifecycle::problems_table() . " p ON p.item_id = i.item_id LEFT JOIN {$wpdb->posts} v ON i.kind = 'variation' AND v.ID = i.item_id WHERE i.product_id = %d ORDER BY i.item_id, p.id";
-		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $product_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our tables.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT i.item_id, i.kind, i.checked, p.rule, p.level, p.detail, v.post_excerpt AS excerpt FROM %i i LEFT JOIN %i p ON p.item_id = i.item_id LEFT JOIN %i v ON i.kind = 'variation' AND v.ID = i.item_id WHERE i.product_id = %d ORDER BY i.item_id, p.id", Lifecycle::items_table(), Lifecycle::problems_table(), $wpdb->posts, $product_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Our tables.
 		return is_array( $rows ) ? $rows : array();
 	}
 
@@ -443,8 +443,8 @@ final class Items {
 			return 0;
 		}
 		global $wpdb;
-		$sql = "SELECT COUNT(*) FROM {$wpdb->posts} v LEFT JOIN " . Lifecycle::items_table() . " i ON i.item_id = v.ID WHERE v.post_type = 'product_variation' AND v.post_status = 'publish' AND v.post_parent = %d AND i.item_id IS NULL";
-		return (int) $wpdb->get_var( $wpdb->prepare( $sql, $product_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table and core's.
+		$sql = "SELECT COUNT(*) FROM %i v LEFT JOIN %i i ON i.item_id = v.ID WHERE v.post_type = 'product_variation' AND v.post_status = 'publish' AND v.post_parent = %d AND i.item_id IS NULL";
+		return (int) $wpdb->get_var( $wpdb->prepare( $sql, $wpdb->posts, Lifecycle::items_table(), $product_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Our table and core's.
 	}
 
 	/**

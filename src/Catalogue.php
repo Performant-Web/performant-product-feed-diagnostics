@@ -105,13 +105,10 @@ final class Catalogue {
 	 */
 	public static function variation_ids( int $product_id, int $after = 0, int $limit = 0 ): array {
 		global $wpdb;
-		$sql    = "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'product_variation' AND post_status = 'publish' AND post_parent = %d AND ID > %d ORDER BY ID ASC";
-		$params = array( $product_id, $after );
 		if ( $limit > 0 ) {
-			$sql     .= ' LIMIT %d';
-			$params[] = $limit;
+			return self::ids( $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM %i WHERE post_type = 'product_variation' AND post_status = 'publish' AND post_parent = %d AND ID > %d ORDER BY ID ASC LIMIT %d", $wpdb->posts, $product_id, $after, $limit ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		}
-		return self::ids( $wpdb->get_col( $wpdb->prepare( $sql, $params ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return self::ids( $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM %i WHERE post_type = 'product_variation' AND post_status = 'publish' AND post_parent = %d AND ID > %d ORDER BY ID ASC", $wpdb->posts, $product_id, $after ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 
 	/**
@@ -146,8 +143,7 @@ final class Catalogue {
 		if ( $limit < 1 ) {
 			return array();
 		}
-		$sql = "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'product' AND post_status = 'publish' AND post_password = '' AND ID < %d ORDER BY ID DESC LIMIT %d";
-		return self::ids( $wpdb->get_col( $wpdb->prepare( $sql, $below, $limit ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return self::ids( $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM %i WHERE post_type = 'product' AND post_status = 'publish' AND post_password = '' AND ID < %d ORDER BY ID DESC LIMIT %d", $wpdb->posts, $below, $limit ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 
 	/**
