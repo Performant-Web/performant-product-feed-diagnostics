@@ -115,3 +115,37 @@ export function securityProbe( action: 'on' | 'off' ): void {
 			: 'rm -f wp-content/mu-plugins/perffeed-security-probe.php'
 	);
 }
+
+/**
+ * Test-only wp_mail() logger (tests/e2e/fixtures/mail-logger.php, QUALITY §3 no-email): `on` copies it
+ * into the tests site's mu-plugins with an empty log, `off` removes it and its log.
+ */
+export function mailLogger( action: 'on' | 'off' ): void {
+	testsCli(
+		action === 'on'
+			? 'mkdir -p wp-content/mu-plugins && cp wp-content/plugins/performant-product-feed-diagnostics/tests/e2e/fixtures/mail-logger.php wp-content/mu-plugins/perffeed-mail.php && rm -f wp-content/perffeed-mail.jsonl'
+			: 'rm -f wp-content/mu-plugins/perffeed-mail.php wp-content/perffeed-mail.jsonl'
+	);
+}
+
+export type MailCall = { subject: string; recipients: number; callers: string[] };
+
+/** The wp_mail() calls the logger has seen so far, then emptied. */
+export function mailCalls(): MailCall[] {
+	const lines = testsCli( 'cat wp-content/perffeed-mail.jsonl 2>/dev/null || true; rm -f wp-content/perffeed-mail.jsonl' );
+	return lines.split( '\n' ).filter( ( line ) => line.trim() ).map( ( line ) => JSON.parse( line ) as MailCall );
+}
+
+/**
+ * The site's language for the test (tests/e2e/fixtures/performant-product-feed-diagnostics-de_DE.l10n.php
+ * stands in for the translation files WordPress needs before it takes a language): `de_DE` installs it,
+ * `en_US` removes it and puts the site back in English.
+ */
+export function siteLanguage( locale: 'de_DE' | 'en_US' ): void {
+	const fixture = 'wp-content/plugins/performant-product-feed-diagnostics/tests/e2e/fixtures/performant-product-feed-diagnostics-de_DE.l10n.php';
+	testsCli(
+		locale === 'de_DE'
+			? `mkdir -p wp-content/languages/plugins && cp ${ fixture } wp-content/languages/plugins/ && cp ${ fixture } wp-content/languages/de_DE.l10n.php && wp option update WPLANG de_DE`
+			: "wp option update WPLANG '' && rm -f wp-content/languages/plugins/performant-product-feed-diagnostics-de_DE.l10n.php wp-content/languages/de_DE.l10n.php"
+	);
+}
