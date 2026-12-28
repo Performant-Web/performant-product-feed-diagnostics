@@ -276,7 +276,7 @@ class CheckJobTest extends WP_UnitTestCase {
 		add_filter(
 			'query',
 			static function ( $sql ) use ( &$seen ) {
-				if ( null === $seen && str_contains( $sql, 'SELECT item_id FROM ' . Lifecycle::items_table() . ' WHERE checked' ) ) {
+				if ( null === $seen && str_contains( $sql, 'SELECT item_id FROM `' . Lifecycle::items_table() . '` WHERE checked' ) ) {
 					$seen = Run::read();
 				}
 				return $sql;
@@ -363,7 +363,7 @@ class CheckJobTest extends WP_UnitTestCase {
 		add_filter(
 			'query',
 			static function ( $sql ) use ( &$chunks, $items, $wpdb ) {
-				if ( str_starts_with( $sql, "SELECT item_id FROM {$items} WHERE checked" ) ) {
+				if ( str_starts_with( $sql, "SELECT item_id FROM `{$items}` WHERE checked" ) ) {
 					$chunks[] = array(
 						'left'  => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$items}" ),
 						'swept' => Run::read()['swept'],
