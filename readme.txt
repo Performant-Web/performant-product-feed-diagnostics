@@ -2,6 +2,7 @@
 Tags: product feed, google shopping, merchant center, gtin, woocommerce
 Requires at least: 6.8
 Tested up to: 7.2
+WC tested up to: 11.4
 Requires PHP: 8.0
 Stable tag: 0.1.0
 License: GPLv2 or later
@@ -15,9 +16,9 @@ Performant Product Feed Diagnostics answers one question for a WooCommerce store
 
 The 15 rules are grouped as follows:
 
-* Title: missing, too long, or all capitals.
-* Description: missing or too long.
-* Image: missing, in a format Google doesn't accept, smaller than 500 × 500 pixels, or too large for Google. Google enforces the 500 × 500 minimum for every product from 31 January 2027.
+* Title: missing, longer than 150 characters, or all capitals.
+* Description: missing, or longer than 5,000 characters.
+* Image: missing, in a format Google doesn't accept, smaller than 500 × 500 pixels, or too large for Google (more than 64 megapixels or 16 MB).
 * Price: missing.
 * Brand: missing, a placeholder, or longer than 70 characters.
 * GTIN: missing, or not valid.
@@ -58,7 +59,7 @@ The status line at the top of the screen shows this when a batch has not started
 
 = Does it slow my store down? =
 
-No. A check starts only when you press Check now or run the WP-CLI command, and it works through the products in small batches. Nothing runs on shop, cart or checkout pages, and orders are never read.
+Not while you shop. The plugin adds nothing to shop, cart or checkout pages, and it never reads orders. A check starts only when you press Check now, run the WP-CLI command, or when a scheduled check you have turned on comes due. It then works through the products in small batches in the background, through WP-Cron or Action Scheduler. Those systems can start a batch on any request to the site, so a batch may run during a visit to a shop page, as it does for any plugin that uses them.
 
 = For developers: can I leave products out, or change who can see the results? =
 
@@ -72,7 +73,7 @@ Yes. The filter `perffeed_item_values( array $values, WC_Product $item )` receiv
 
 Yes. The action `perffeed_item_checked( int $item_id, array $problems )` runs after each item's result is stored; each problem has `rule`, `level` and `detail`. The filter `perffeed_max_items( int $max )` changes the most rows the plugin keeps (default 50,000).
 
-= Why do some problems link to Google's help pages? =
+= Why do the problems link to Google's help pages? =
 
 Each rule links to the Google help page that describes it, so you can read Google's own wording. The links open only when you click them. The plugin makes no request to Google; see External services.
 
@@ -92,14 +93,18 @@ Copy the Copy diagnostics block from WooCommerce → Product Feed Diagnostics (i
 
 Run `wp performant-feed cleanup --network`, then delete the plugin. It removes the plugin's data from every site, 100 sites at a time. Sites with Keep data on keep their data. Without it, deleting the plugin does the same walk itself, which can be too slow on a very large network.
 
+= How do I roll back to an earlier version, or remove the plugin's data? =
+
+See docs/ROLLBACK.md in the plugin's repository. It lists what the plugin stores, what deactivating stops, and what deleting it removes.
+
 == Changelog ==
 
 = 0.1.0 =
-* Check automatically, daily or weekly, from the Sources tab. Deactivating the plugin removes the next scheduled check and keeps the setting.
-* Search products on the Problems tab, with Clear search.
-* Copy diagnostics at the foot of the screen and in Site Health → Info.
-* WP-CLI: `wp performant-feed cleanup --network` removes the plugin's data from every site of a network.
-* In development.
-* WP-CLI: `wp performant-feed list` (with `--search=<text>`, the same search as the Problems tab), `wp performant-feed check` (a whole run in the shell) and `check --product=<id>`.
-* A product or variation that is trashed, deleted or unpublished loses its checked rows at once.
-* The Problems tab lists each product or variation with a problem, with its Errors, Warnings and All views, filters by rule and product, and paging.
+* First release. Checks every published product and variation against 15 of Google's product data rules (title, description, image, price, brand and GTIN) and shows each problem with its fix, on the plugin's screen and on the product's edit screen.
+* Saving a product checks it again at once. Trashing, deleting or unpublishing a product removes its results at once.
+* Problems tab: each product or variation with a problem, with Errors, Warnings and All views, filters by rule and by product, search by product name or ID, and paging.
+* Rules tab: every rule with its count, and what the check cannot see. Sources tab: where brand and GTIN are read from.
+* Check now, and Cancel while it runs.
+* Check automatically, daily or weekly, from the Sources tab. It is off by default. Deactivating the plugin stops the next scheduled check and keeps the setting.
+* Copy diagnostics at the foot of the screen and in Site Health → Info, for support requests.
+* WP-CLI: `wp performant-feed list` (with `--search=<text>`), `wp performant-feed check` (a whole run in the shell, or `--product=<id>` for one product) and `wp performant-feed cleanup --network`.
