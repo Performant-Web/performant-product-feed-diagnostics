@@ -13,7 +13,6 @@ import { testsCli } from '../utils/debug-log';
 //
 // Only our part of the page is checked: #wpbody-content, without WordPress core's chrome around it
 // (admin bar, admin menu, footer), which isn't ours to fix. Nothing inside it is excluded.
-const SCREEN = 'admin.php?page=perffeed';
 const AXE = require.resolve( 'axe-core/axe.min.js' );
 const TAGS = [ 'wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa' ];
 const FAIL_ON = [ 'serious', 'critical' ];
@@ -64,5 +63,19 @@ test.describe( 'Org pain suite: accessibility', () => {
 		await admin.visitAdminPage( 'admin.php', 'page=perffeed&tab=sources' );
 		await expect( page.locator( '.nav-tab-active' ) ).toHaveAttribute( 'href', /tab=sources/ );
 		await expectAccessible( page, 'sources' );
+	} );
+
+	// Self-check: the same helper, include and filters must be able to catch a real violation. Without this,
+	// a wrong selector or tag list could match nothing and every tab above would pass vacuously.
+	test( 'the check catches an unlabelled input', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'admin.php', 'page=perffeed&tab=problems' );
+		await page.evaluate( () => {
+			const input = document.createElement( 'input' );
+			input.type = 'text';
+			document.querySelector( '#wpbody-content' )?.appendChild( input );
+		} );
+		const violations = await axeViolations( page, WRAPPER );
+		const blocking = violations.filter( ( v ) => FAIL_ON.includes( v.impact ?? '' ) );
+		expect( blocking.map( ( v ) => v.id ), 'an injected unlabelled input must be a blocking violation' ).toContain( 'label' );
 	} );
 } );
