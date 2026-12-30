@@ -8,4 +8,6 @@
 
 **v0.2 build order:** Milestone 5: F7 (`Search`, the search box on the Problems tab, `wp performant-feed list --search`); open question 5 (the speed of the name search) is measured here. Milestone 6: F8 (`Schedule`, the "Check automatically" control on the Sources tab, `POST /settings` with `schedule`, removal on deactivate and uninstall); it needs F3's Sources tab (milestone 3) and F1's run (milestone 2), and open question 4 (what CORE C5 gives it) is settled first. F7 and F8 do not depend on each other.
 
-**Next:** feedback from the first users, then the Pro candidates in SPEC §7 (in the Pro repo, once v0.1 ships). Not in v0.2, and waiting for Mike: emails about results, a column or filter in the Products list, checking feed files, the rules that need facts WooCommerce doesn't hold, restricted GTIN ranges (open question 6).
+**Next:** feedback from the first users, then the Pro candidates in SPEC §7 (in the Pro repo, once v0.1 ships): emails about results. Not built, decided on 2026-12-30 (SPEC §7): a column or filter in the Products list stays out (Must never 8); checking feed files is never in this plugin; the rules that need facts WooCommerce doesn't hold are not doing, revisited only if first users ask.
+
+**v0.3** (banked, `priority:3`): restricted GTIN ranges (SPEC §15, question 6), once the lead has written the rule into SPEC §16.

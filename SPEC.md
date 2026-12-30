@@ -76,6 +76,8 @@ From 307 one- and two-star reviews of the category's top plugins, keyword-tagged
 | *AdTribes:* live preview of feed output | not doing | Must never 4 |
 | *CTX Feed* and *AdTribes:* feed updates every 1, 6, 12 or 24 hours; hourly, twice daily or daily | **v0.2:** a check of the products on a schedule, daily or weekly, off unless the owner turns it on; it updates no feed | F8 |
 
+**Pro candidate, not in the free plugin:** emails about results (a message when a scheduled check finds new problems). Sending email leaves the site (Must never 2 and §7), so it is built, if at all, in the private Pro repo. Nothing is built for it here.
+
 ## 5. Search keywords
 
 | Field | Value |
@@ -125,13 +127,15 @@ The plugin does the whole job for one store: every product checked against the p
 - **Reading Google's own decisions from Merchant Center.** That needs the store owner to create a Google Cloud project and a service-account key, add the service account to the Merchant Center account (Google's guide names Admin access) and register the project with a one-time call (§16). v0.1 asks for none of that and makes no outside connection (Must never 2). Google's verdict on each product is in Merchant Center, and the screen says so.
 - **Making or submitting a feed.** The store's feed or sync plugin does that; this plugin works beside whichever one the store uses.
 - **Fixing products for the owner** (bulk edits, automatic fixes). The plugin never changes a product (Must never 3).
-- **Checking the feed file a feed plugin writes.** The files differ by plugin in format and in how products are numbered (one plugin prefixes its product IDs, §16), so v0.1 checks the product data every feed starts from. What a feed plugin adds or changes on the way out is not seen; the Rules tab says so.
-- **Rules that need facts WooCommerce doesn't hold:** the apparel attributes (colour, size, gender, age group), which depend on the Google product category; shipping and tax; MPN; availability dates for backorders.
-- **Restricted GTIN ranges.** Google's page lists the prefixes without saying how they apply to 8-, 12-, 13- and 14-digit numbers; v0.1 checks length and check digit.
+- **Checking the feed file a feed plugin writes.** Never in this plugin. The files differ by plugin in format and in how products are numbered (one plugin prefixes its product IDs, §16), so the plugin checks the product data every feed starts from. What a feed plugin adds or changes on the way out is not seen; the Rules tab says so.
+- **Rules that need facts WooCommerce doesn't hold:** the apparel attributes (colour, size, gender, age group), which depend on the Google product category; shipping and tax; MPN; availability dates for backorders. Not doing: each needs a mapping that the store's feed plugin owns. Revisited only if first users ask for one.
+- **Restricted GTIN ranges.** Google's page lists the prefixes without saying how they apply to 8-, 12-, 13- and 14-digit numbers; v0.1 checks length and check digit. Planned for a later free version (v0.3, banked): once the lead has read Google's GTIN page and written the rule into §16. Until then it stays out (§15, question 6).
 - **Judging what an image shows** (watermarks, promotional text, placeholders, animation). v0.1 checks only what WordPress stores about the file: format, pixel size, file size.
 - **Other channels' rules** (Meta, TikTok, Pinterest): each has its own specification.
-- **Search in the Problems tab, and a column or filter in the Products list:** the tab's filters and the box on the product cover v0.1.
-- **Scheduled checks and emails:** a check runs when the owner starts one, so the plugin does nothing in the background.
+- **Search in the Problems tab:** v0.2 (F7). The tab's filters and the box on the product cover v0.1.
+- **A column or filter in the Products list:** stays out (Must never 8). The search in the Problems tab (F7) and the box on the product cover the need.
+- **Emails about results** (a message when a scheduled check finds new problems): not in the free plugin. Pro candidate: sending email leaves the site, so it is built in the Pro repo if at all, never here (AGENTS.md, Free and Pro).
+- **Scheduled checks:** v0.2 (F8), off unless the owner turns it on. A check still never runs on a page load.
 
 **What v0.2 takes from the list above:** "Search in the Problems tab" (F7), and "Scheduled checks" (F8, without emails: a message about a result would leave the site's own screens, so it is not in this version). The Products-list column and filter stay out (Must never 8); the rest of the list stays out for the reasons given in it.
 
@@ -619,7 +623,7 @@ Edge cases to test, each with its expected result: a product with two brand term
 3. **The guide addresses for `Rules::GUIDES`.** Until a guide exists its rule shows no "Learn more" link.
 4. **(v0.2) What C5 gives F8.** F8 needs from CORE C5 a single start queued at a time with an argument, a way to say whether one is pending and when, and a way to remove it (G2 of F1 covers the last two). *The developer checks C5 in the repo at the first F8 task; anything missing is added to C5 in that task.*
 5. **(v0.2) The speed of the name search on a very large catalogue.** F7 reads product names with `LIKE '%text%'`, which cannot use an index. §10 sets the budget; *it is measured on the 50,000-row fixture at the first F7 task, and if the time is too long the fix is a shorter list of IDs, not a new table.*
-6. **(v0.2) Restricted GTIN ranges.** Google's page lists the prefixes without saying how they apply to 8-, 12-, 13- and 14-digit numbers (§7), and SPEC.md holds no other source. Until one is read and written down in §16, this stays out of v0.2.
+6. **(v0.3, banked) Restricted GTIN ranges.** Google's page lists the prefixes without saying how they apply to 8-, 12-, 13- and 14-digit numbers (§7), and SPEC.md holds no other source. Until the lead reads that page and writes the rule down in §16, this stays out of every version.
 
 ## 16. Sources
 
