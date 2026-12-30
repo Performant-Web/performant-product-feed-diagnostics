@@ -1,4 +1,5 @@
 === Performant Product Feed Diagnostics ===
+Contributors: performantweb
 Tags: product feed, google shopping, merchant center, gtin, woocommerce
 Requires at least: 6.8
 Tested up to: 7.2
