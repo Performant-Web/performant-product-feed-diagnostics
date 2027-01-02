@@ -442,7 +442,6 @@ class FeedLab {
 			wp_mkdir_p( $dir['path'] );
 			$im = imagecreatetruecolor( $w, $h );
 			imagejpeg( $im, $dir['path'] . '/' . $name );
-			imagedestroy( $im );
 		}
 		$id = wp_insert_attachment(
 			array(
